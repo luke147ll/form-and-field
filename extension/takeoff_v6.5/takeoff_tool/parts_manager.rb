@@ -8,7 +8,61 @@ module TakeoffTool
     json = m.get_attribute('FormAndField', 'parts')
     return {} unless json && !json.empty?
     require 'json'
-    JSON.parse(json) rescue {}
+    parts = JSON.parse(json) rescue {}
+    resolve_part_groups(parts, m)
+    parts
+  end
+
+  # Entity ids change every session, so 'group_id' is re-pointed on every
+  # load: by the stored persistent id, else by finding the group that
+  # carries this part's name (covers parts saved before pids were stored).
+  # Callers keep reading 'group_id'; the corrected ids are persisted the
+  # next time the registry is saved.
+  def self.resolve_part_groups(parts, model)
+    return parts unless parts.is_a?(Hash) && model
+    by_name = nil
+    parts.each do |name, pd|
+      next unless pd.is_a?(Hash)
+      grp = find_entity_by_pid(pd['group_pid'])
+      if grp.nil? && pd['group_pid'].to_i <= 0
+        e = find_entity((pd['group_id'] || 0).to_i)
+        if e && e.valid? && e.is_a?(Sketchup::Group) &&
+           (e.get_attribute('FormAndField', 'is_part') rescue nil) &&
+           (e.get_attribute('TakeoffAssignments', 'part_name') rescue nil).to_s == name.to_s
+          grp = e
+        end
+      end
+      if grp.nil?
+        by_name ||= begin
+          h = {}
+          # Walk group definitions only — far cheaper than every entity
+          model.definitions.each do |d|
+            next unless d.group?
+            d.instances.each do |g|
+              next unless g.valid?
+              next unless (g.get_attribute('FormAndField', 'is_part') rescue nil)
+              pn = (g.get_attribute('TakeoffAssignments', 'part_name') rescue nil).to_s
+              h[pn] ||= g unless pn.empty?
+            end
+          end
+          h
+        end
+        grp = by_name[name.to_s]
+      end
+      unless grp
+        # Group is gone (or its id is left over from another session): never
+        # leave an id that could now belong to some unrelated entity.
+        pd['group_id'] = 0
+        next
+      end
+      pd['group_id'] = grp.entityID
+      gp = entity_pid(grp)
+      pd['group_pid'] = gp if gp > 0
+    end
+    parts
+  rescue => err
+    puts "[FF Parts] resolve_part_groups error: #{err.message}"
+    parts
   end
 
   def self.save_parts(parts)
@@ -43,6 +97,7 @@ module TakeoffTool
       parts = load_parts
       parts[name] = {
         'group_id' => grp_eid,
+        'group_pid' => entity_pid(grp),
         'category' => category.to_s,
         'subcategory' => subcategory.to_s,
         'created' => Time.now.strftime('%Y-%m-%d'),

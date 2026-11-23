@@ -870,8 +870,11 @@ module TakeoffTool
         puts "[FF] Cleaned #{dups.length} duplicate category_scan entries"
       end
 
+      # Entity ids change every session: re-point stored source/parent ids via
+      # their persistent ids before anything reads them.
+      dirty = TakeoffTool.remap_derived_part_refs(derived, m)
+
       # Recompute all derived part values from current scan data + assignments
-      dirty = false
       derived.each do |_k, v|
         src = v['sourceType']
         dunit = v['unit'] || 'SF'
@@ -939,10 +942,12 @@ module TakeoffTool
           pb_src_eid = (cfg['pbSourceEid'] || 0).to_i
           src_eid = (v['sourceEid'] || 0).to_i
           base = 0.0
+          resolved = false
           if pb_src_eid > 0
             # Resolve from linked source group directly
             linked_grp = TakeoffTool.find_entity(pb_src_eid)
             if linked_grp && linked_grp.valid?
+              resolved = true
               lt = linked_grp.get_attribute('TakeoffMeasurement', 'type')
               if lt == 'SF'
                 geo_faces = linked_grp.entities.grep(Sketchup::Face)
@@ -969,12 +974,15 @@ module TakeoffTool
             measurements.each do |mm|
               if mm[:eid] == src_eid
                 base = (mm[:value] || 0).to_f
+                resolved = true
                 break
               end
             end
           end
+          # A source that cannot be found keeps its last value rather than
+          # being overwritten with 0.
           new_val = (base * mult).round(2)
-          if v['computedValue'] != new_val
+          if resolved && v['computedValue'] != new_val
             v['computedValue'] = new_val
             dirty = true
           end
@@ -985,9 +993,11 @@ module TakeoffTool
           base = 0.0
           vis = false
           grp_type = nil
+          resolved = false
           if src_eid > 0
             grp = TakeoffTool.find_entity(src_eid)
             if grp && grp.valid?
+              resolved = true
               vis = grp.get_attribute('TakeoffMeasurement', 'highlights_visible') != false
               grp_type = grp.get_attribute('TakeoffMeasurement', 'type')
               if grp_type == 'SF' || src == 'tool_sf' || src == 'tool_poly_sf'
@@ -1018,8 +1028,10 @@ module TakeoffTool
           end
           v['visible'] = vis
           v['grpType'] = grp_type
+          # A part still being measured (no source yet) reads 0; a source that
+          # can no longer be found keeps its last value.
           new_val = (base * mult).round(2)
-          if v['computedValue'] != new_val
+          if (resolved || src_eid <= 0) && v['computedValue'] != new_val
             v['computedValue'] = new_val
             dirty = true
           end

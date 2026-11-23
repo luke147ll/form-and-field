@@ -136,6 +136,7 @@ module TakeoffTool
           parts = dp_json && !dp_json.empty? ? JSON.parse(dp_json) : {}
           if parts[@part_link_id]
             parts[@part_link_id]['sourceEid'] = @measurement_group.entityID
+            parts[@part_link_id]['sourcePid'] = TakeoffTool.entity_pid(@measurement_group)
             m.set_attribute('FormAndField', 'derived_parts', JSON.generate(parts))
           end
         rescue => e
@@ -968,6 +969,7 @@ module TakeoffTool
           parts = dp_json && !dp_json.empty? ? JSON.parse(dp_json) : {}
           if parts[@part_link_id]
             parts[@part_link_id]['sourceEid'] = @measurement_group.entityID
+            parts[@part_link_id]['sourcePid'] = TakeoffTool.entity_pid(@measurement_group)
             m.set_attribute('FormAndField', 'derived_parts', JSON.generate(parts))
           end
         rescue => e

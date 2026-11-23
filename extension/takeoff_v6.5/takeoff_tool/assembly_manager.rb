@@ -59,16 +59,28 @@ module TakeoffTool
         next if part['is_virtual']
         old_eid = part['entity_id'].to_i
 
-        # Check if current entity_id is still valid
-        e = TakeoffTool.find_entity(old_eid) rescue nil
-        next if e && e.valid?
-
-        # Try persistent_id remap
+        # persistent_id wins whenever it resolves: after a reload the old
+        # entity_id can be valid again but belong to a different entity.
         pid = part['persistent_id']
-        if pid && pid_map[pid]
-          part['entity_id'] = pid_map[pid]
-          part.delete('stale')
-          changed = true
+        pid = pid.to_s if pid
+        if pid && !pid.empty? && pid_map[pid]
+          if pid_map[pid] != old_eid || part['stale']
+            part['entity_id'] = pid_map[pid]
+            part.delete('stale')
+            changed = true
+          end
+          next
+        end
+
+        # No usable persistent_id: keep the entity_id only if it still points
+        # at an entity, and only when no persistent_id was recorded (a
+        # recorded one that no longer resolves means the entity is gone).
+        e = TakeoffTool.find_entity(old_eid) rescue nil
+        if e && e.valid? && (pid.nil? || pid.empty?)
+          if e.respond_to?(:persistent_id)
+            part['persistent_id'] = e.persistent_id.to_s
+            changed = true
+          end
           next
         end
 

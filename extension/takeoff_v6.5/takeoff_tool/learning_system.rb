@@ -2,7 +2,8 @@ module TakeoffTool
   module LearningSystem
 
     @rules = nil
-    @rules_path = File.join(PLUGIN_DIR, 'data', 'learned_rules.json')
+    # Lives in the user data folder; seeded from the shipped rules on first use
+    @rules_path = TakeoffTool.user_data_file('learned_rules.json')
 
     # ═══════════════════════════════════════════════════════════
     # Load / Save

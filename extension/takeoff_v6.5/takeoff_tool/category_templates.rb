@@ -1,16 +1,21 @@
 module TakeoffTool
   module CategoryTemplates
-    TEMPLATES_DIR = File.join(PLUGIN_DIR, 'data', 'templates') unless defined?(TEMPLATES_DIR)
+    # Templates live in the user data folder (seeded from the shipped ones),
+    # so saved templates survive an extension update.
+    def self.templates_dir
+      @templates_dir ||= TakeoffTool.user_data_subdir('templates')
+    end
     @dialog = nil
     @pending_definition_map = nil  # Set during template apply, consumed after scan
 
     def self.ensure_dir
-      Dir.mkdir(TEMPLATES_DIR) unless File.directory?(TEMPLATES_DIR)
+      dir = templates_dir
+      Dir.mkdir(dir) unless File.directory?(dir)
     end
 
     def self.list
       ensure_dir
-      Dir.glob(File.join(TEMPLATES_DIR, '*.json')).map do |f|
+      Dir.glob(File.join(templates_dir, '*.json')).map do |f|
         File.basename(f, '.json')
       end.sort_by(&:downcase)
     end
@@ -76,7 +81,7 @@ module TakeoffTool
         'definition_map' => definition_map,
         'cost_codes' => TakeoffTool.effective_cost_codes
       }
-      path = File.join(TEMPLATES_DIR, "#{name}.json")
+      path = File.join(templates_dir, "#{name}.json")
       File.write(path, JSON.pretty_generate(data))
       puts "Takeoff: Saved template '#{name}' (#{containers.length} containers, #{definition_map.length} definitions, #{rules.length} rules)"
       true
@@ -92,7 +97,7 @@ module TakeoffTool
     def self.update_template(name)
       return false if name.nil? || name.strip.empty?
       ensure_dir
-      path = File.join(TEMPLATES_DIR, "#{name.strip}.json")
+      path = File.join(templates_dir, "#{name.strip}.json")
       return false unless File.exist?(path)
 
       require 'json'
@@ -170,7 +175,7 @@ module TakeoffTool
     def self.apply_template(name)
       return false if name.nil? || name.strip.empty?
       ensure_dir
-      path = File.join(TEMPLATES_DIR, "#{name.strip}.json")
+      path = File.join(templates_dir, "#{name.strip}.json")
       return false unless File.exist?(path)
 
       require 'json'
@@ -364,8 +369,8 @@ module TakeoffTool
       return false if old_name.empty? || new_name.empty? || old_name == new_name
 
       ensure_dir
-      old_path = File.join(TEMPLATES_DIR, "#{old_name}.json")
-      new_path = File.join(TEMPLATES_DIR, "#{new_name}.json")
+      old_path = File.join(templates_dir, "#{old_name}.json")
+      new_path = File.join(templates_dir, "#{new_name}.json")
       return false unless File.exist?(old_path)
       return false if File.exist?(new_path) # don't overwrite
 
@@ -390,7 +395,7 @@ module TakeoffTool
 
     def self.delete_template(name)
       return false if name.nil? || name.strip.empty?
-      path = File.join(TEMPLATES_DIR, "#{name.strip}.json")
+      path = File.join(templates_dir, "#{name.strip}.json")
       return false unless File.exist?(path)
       File.delete(path)
       puts "Takeoff: Deleted template '#{name}'"
@@ -402,7 +407,7 @@ module TakeoffTool
 
     def self.read_template(name)
       return nil if name.nil? || name.strip.empty?
-      path = File.join(TEMPLATES_DIR, "#{name.strip}.json")
+      path = File.join(templates_dir, "#{name.strip}.json")
       return nil unless File.exist?(path)
       require 'json'
       JSON.parse(File.read(path))
@@ -571,7 +576,7 @@ module TakeoffTool
     def self.auto_apply_default
       default_name = Sketchup.read_default('FormAndField', 'default_template', '') || ''
       return false if default_name.empty?
-      path = File.join(TEMPLATES_DIR, "#{default_name}.json")
+      path = File.join(templates_dir, "#{default_name}.json")
       return false unless File.exist?(path)
       puts "Takeoff: Auto-applying default template '#{default_name}'"
       apply_template(default_name)

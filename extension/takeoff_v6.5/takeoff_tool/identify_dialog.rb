@@ -320,6 +320,14 @@ module TakeoffTool
       s.to_s.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;').gsub('"', '&quot;')
     end
 
+    # A value for a single-quoted JS string inside a double-quoted HTML
+    # attribute (onclick="fn('...')"): JS-escape first, then HTML-escape.
+    # The apostrophe becomes \x27 so HTML decoding cannot turn it back.
+    def self.js_attr(s)
+      js = s.to_s.gsub('\\') { '\\\\' }.gsub("'") { '\\x27' }.gsub(/\r?\n/, ' ')
+      h(js)
+    end
+
     # Strip trailing Revit hex ID from name (e.g. "Basic Wall, Finish - GYP, 3A2F" -> "Basic Wall, Finish - GYP")
     def self.clean_name(name)
       name.to_s.sub(/,\s*[0-9A-Fa-f]+\s*$/, '').strip
@@ -550,7 +558,7 @@ module TakeoffTool
       cat_text = i[:category] || 'Unassigned'
       cat_class = i[:category] ? 'id-badge-cat' : ''
       cat_style = i[:category] ? '' : 'color:#f38ba8;background:rgba(243,139,168,.1);border:1px solid rgba(243,139,168,.25);'
-      badges += "<span class=\"id-badge #{cat_class}\" style=\"#{cat_style}\" onclick=\"sketchup.idIsolateCategory('#{h(cat_text)}')\" title=\"Isolate category\"><span class=\"id-badge-dot\" style=\"background:#{i[:category] ? '#a6e3a1' : '#f38ba8'}\"></span>#{h(cat_text)}<span class=\"id-badge-iso\">&#8857;</span></span>"
+      badges += "<span class=\"id-badge #{cat_class}\" style=\"#{cat_style}\" onclick=\"sketchup.idIsolateCategory('#{js_attr(cat_text)}')\" title=\"Isolate category\"><span class=\"id-badge-dot\" style=\"background:#{i[:category] ? '#a6e3a1' : '#f38ba8'}\"></span>#{h(cat_text)}<span class=\"id-badge-iso\">&#8857;</span></span>"
 
       if i[:subcategory] && !i[:subcategory].empty?
         badges += "<span class=\"id-badge id-badge-sub\"><span class=\"id-badge-dot\" style=\"background:#94e2d5\"></span>#{h(i[:subcategory])}</span>"
@@ -562,7 +570,7 @@ module TakeoffTool
         asm_html = '<div class="sect-label">Assemblies</div><div class="id-asm-list">'
         i[:assemblies].each do |a|
           asm_zone = a[:zone] && !a[:zone].empty? ? "<span class=\"id-asm-zone\">#{h(a[:zone])}</span>" : ''
-          asm_html += "<div class=\"id-asm-card\" onclick=\"sketchup.idIsolateAssembly('#{h(a[:asm_id])}')\" title=\"Isolate assembly\"><span class=\"id-asm-dot\"></span><span class=\"id-asm-name\">#{h(a[:name])}</span>#{asm_zone}<span class=\"id-asm-iso\">&#8857;</span></div>"
+          asm_html += "<div class=\"id-asm-card\" onclick=\"sketchup.idIsolateAssembly('#{js_attr(a[:asm_id])}')\" title=\"Isolate assembly\"><span class=\"id-asm-dot\"></span><span class=\"id-asm-name\">#{h(a[:name])}</span>#{asm_zone}<span class=\"id-asm-iso\">&#8857;</span></div>"
         end
         asm_html += '</div>'
       end

@@ -95,6 +95,120 @@ module TakeoffTool
     puts "Takeoff: Loaded #{count_cat} saved categories, #{count_cc} saved cost codes" if (count_cat + count_cc) > 0
   end
 
+  # ─── Cross-session entity references ───────────────────────────────
+  # entityID changes every time a model is opened; persistent_id does not.
+  # Anything stored in the model that points at an entity keeps both: the
+  # eid for the current session and the pid to find the entity again later.
+
+  # persistent_id of an entity as an Integer (0 when unavailable).
+  def self.entity_pid(e)
+    return 0 unless e && e.valid? && e.respond_to?(:persistent_id)
+    e.persistent_id.to_i
+  rescue
+    0
+  end
+
+  # Entity for a stored persistent_id, or nil.
+  def self.find_entity_by_pid(pid)
+    pid = pid.to_i
+    return nil unless pid > 0
+    m = Sketchup.active_model
+    return nil unless m
+    e = nil
+    if m.respond_to?(:find_entity_by_persistent_id)
+      e = m.find_entity_by_persistent_id(pid)
+      e = e.first if e.is_a?(Array)
+    else
+      eid = build_persistent_id_map(m)[pid.to_s]
+      e = find_entity(eid) if eid
+    end
+    (e && e.valid?) ? e : nil
+  rescue
+    nil
+  end
+
+  # Bring a stored [eid, pid] pair in `hash` up to date for this session.
+  #   pid stored and found      → eid field is set to the entity's current id
+  #   pid stored but not found  → eid is trusted only if it points at an
+  #                               entity the block accepts (re-pointed this
+  #                               session), and the pid is refreshed
+  #   no pid stored (old data)  → pid is backfilled when the eid resolves to
+  #                               an entity the block accepts
+  # Returns true when the hash was modified.
+  def self.sync_entity_ref(hash, eid_key, pid_key)
+    return false unless hash.is_a?(Hash)
+    eid = hash[eid_key].to_i
+    pid = hash[pid_key].to_i
+    return false if eid <= 0 && pid <= 0
+
+    if pid > 0
+      e = find_entity_by_pid(pid)
+      if e
+        return false if e.entityID == eid
+        hash[eid_key] = e.entityID
+        return true
+      end
+    end
+
+    return false unless eid > 0
+    e = find_entity(eid)
+    return false unless e && e.valid?
+    return false if block_given? && !yield(e)
+    new_pid = entity_pid(e)
+    return false if new_pid <= 0 || new_pid == pid
+    hash[pid_key] = new_pid
+    true
+  end
+
+  # Bring every entity reference in the derived-parts hash up to date.
+  # Called before the parts are recomputed or sent to the dashboard.
+  # Returns true when anything changed (caller persists).
+  def self.remap_derived_part_refs(derived, model)
+    return false unless derived.is_a?(Hash) && model
+    is_meas = lambda do |e|
+      (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) &&
+        !e.get_attribute('TakeoffMeasurement', 'type').nil?
+    end
+
+    # Child measurement groups carry the id of the part they belong to,
+    # which recovers tool-measured parts saved before pids were stored.
+    by_link = nil
+    changed = false
+    derived.each do |id, v|
+      next unless v.is_a?(Hash)
+      if v['sourceType'].to_s.start_with?('tool_') && v['sourcePid'].to_i <= 0
+        by_link ||= begin
+          h = {}
+          model.entities.each do |g|
+            next unless g.valid? && (g.is_a?(Sketchup::Group) || g.is_a?(Sketchup::ComponentInstance))
+            link = g.get_attribute('TakeoffMeasurement', 'part_link')
+            h[link.to_s] = g if link
+          end
+          h
+        end
+        grp = by_link[id.to_s]
+        if grp
+          gp = entity_pid(grp)
+          if v['sourceEid'].to_i != grp.entityID || (gp > 0 && v['sourcePid'].to_i != gp)
+            v['sourceEid'] = grp.entityID
+            v['sourcePid'] = gp if gp > 0
+            changed = true
+          end
+          changed = true if sync_entity_ref(v, 'parentMeasEid', 'parentMeasPid', &is_meas)
+          changed = true if sync_entity_ref(v['cfg'], 'pbSourceEid', 'pbSourcePid', &is_meas)
+          next
+        end
+      end
+      changed = true if sync_entity_ref(v, 'sourceEid', 'sourcePid', &is_meas)
+      changed = true if sync_entity_ref(v, 'parentMeasEid', 'parentMeasPid', &is_meas)
+      changed = true if sync_entity_ref(v['cfg'], 'pbSourceEid', 'pbSourcePid', &is_meas)
+    end
+    changed
+  rescue => err
+    puts "Takeoff: remap_derived_part_refs error: #{err.message}"
+    false
+  end
+
   # Build persistent_id → current entityID lookup (once per load)
   def self.build_persistent_id_map(model)
     pid_map = {}

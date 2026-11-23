@@ -233,7 +233,10 @@ module TakeoffTool
         if existing
           require 'json'
           segs = JSON.parse(existing) rescue []
-          if segs.any? { |s| s['entityID'] == eid }
+          # Match on persistent id where stored — entity ids from an
+          # earlier session no longer identify the same wall.
+          pid = TakeoffTool.entity_pid(inst)
+          if segs.any? { |s| s['pid'].to_i > 0 ? s['pid'].to_i == pid : s['entityID'] == eid }
             model.abort_operation
             Sketchup.status_text = "Wall Segment [#{@label}]: Already added. #{@wall_segments.length} segments."
             return
@@ -249,6 +252,7 @@ module TakeoffTool
         thk = dims[:thickness].to_f
         seg = {
           'entityID' => eid,
+          'pid' => TakeoffTool.entity_pid(inst),
           'length_in' => len,
           'height_in' => ht,
           'thickness_in' => thk,
@@ -370,6 +374,7 @@ module TakeoffTool
       marker = @measurement_group.entities.add_group
       marker.set_attribute('WALL_Segment', 'placed', true)
       marker.set_attribute('WALL_Segment', 'entityID', inst.entityID)
+      marker.set_attribute('WALL_Segment', 'pid', TakeoffTool.entity_pid(inst))
       marker.set_attribute('WALL_Segment', 'length_in', dims[:length].to_f)
       marker.set_attribute('WALL_Segment', 'height_in', dims[:height].to_f)
       marker.set_attribute('WALL_Segment', 'thickness_in', dims[:thickness].to_f)
@@ -656,6 +661,7 @@ module TakeoffTool
       model.start_operation('Remove Wall Segment', false)
       begin
         seg_eid = @hover_marker.get_attribute('WALL_Segment', 'entityID')
+        seg_pid = @hover_marker.get_attribute('WALL_Segment', 'pid').to_i
         @hover_marker.erase!
         @hover_marker = nil
 
@@ -663,7 +669,14 @@ module TakeoffTool
         require 'json'
         json = @measurement_group.get_attribute('TakeoffMeasurement', 'wall_segments_json')
         segs = json ? (JSON.parse(json) rescue []) : []
-        segs.reject! { |s| s['entityID'] == seg_eid }
+        # Remove exactly one segment: by persistent id when the marker has
+        # one, else by the stored entity id (which can repeat across sessions).
+        seg_idx = if seg_pid > 0
+                    segs.index { |s| s['pid'].to_i == seg_pid }
+                  else
+                    segs.index { |s| s['entityID'] == seg_eid }
+                  end
+        segs.delete_at(seg_idx) if seg_idx
         @measurement_group.set_attribute('TakeoffMeasurement', 'wall_segments_json', JSON.generate(segs))
 
         # Recompute

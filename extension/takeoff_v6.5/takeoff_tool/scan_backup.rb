@@ -1,7 +1,11 @@
 module TakeoffTool
   module ScanBackup
 
-    BACKUP_DIR = File.join(PLUGIN_DIR, 'data') unless defined?(BACKUP_DIR)
+    # Backups go in the user data folder, not the extension's install folder
+    # (which is replaced on update and may be read-only).
+    def self.backup_dir
+      @backup_dir ||= File.join(TakeoffTool.user_data_dir, 'backups')
+    end
     MAX_BACKUPS = 3 unless defined?(MAX_BACKUPS)
 
     # ═══════════════════════════════════════════════════════════
@@ -25,12 +29,24 @@ module TakeoffTool
       model_name = sanitize_name(model_name_for(model))
       timestamp = Time.now.strftime('%Y%m%d_%H%M%S')
       filename = "scan_backup_#{model_name}_#{timestamp}.json"
-      path = File.join(BACKUP_DIR, filename)
+      path = File.join(backup_dir, filename)
 
-      Dir.mkdir(BACKUP_DIR) unless File.directory?(BACKUP_DIR)
+      require 'fileutils'
+      FileUtils.mkdir_p(backup_dir)
+
+      # Entity ids are only valid for this session; record each one's
+      # persistent id so a restore in a later session can translate them.
+      eid_to_pid = {}
+      model.definitions.each do |defn|
+        next if defn.image?
+        defn.instances.each do |inst|
+          eid_to_pid[inst.entityID.to_s] = inst.persistent_id.to_s if inst.respond_to?(:persistent_id)
+        end
+      end
 
       data = {
-        'version' => 1,
+        'version' => 2,
+        'eid_to_pid' => eid_to_pid,
         'timestamp' => Time.now.to_i,
         'timestamp_str' => Time.now.strftime('%Y-%m-%d %H:%M:%S'),
         'model_name' => model_name,
@@ -68,7 +84,10 @@ module TakeoffTool
       backups = find_backups(model_name)
       return if backups.empty?
 
-      latest = backups.last
+      # Newest backup that belongs to this exact file and can be mapped back
+      # onto this session's entities (version 2+ carries persistent ids).
+      latest = backups.reverse.find { |f| usable_for?(f, model) }
+      return unless latest
       backup_mtime = File.mtime(latest).to_i
       model_mtime = File.mtime(model.path).to_i
 
@@ -99,19 +118,43 @@ module TakeoffTool
       raw = File.read(path)
       data = JSON.parse(raw)
 
+      # The backup's entity ids belong to the session that wrote it. Translate
+      # each one through its persistent id to this session's id; anything
+      # that no longer exists in the model is dropped.
+      eid_to_pid = data['eid_to_pid']
+      unless eid_to_pid.is_a?(Hash)
+        UI.messagebox("This backup was written by an older version and cannot be matched to the model's entities.")
+        return
+      end
+      pid_to_eid = TakeoffTool.build_persistent_id_map(Sketchup.active_model)
+      remap = translate_ids(eid_to_pid, pid_to_eid)
+
       # Restore category assignments (keys are entity IDs as strings in JSON)
       ca = {}
-      (data['category_assignments'] || {}).each { |k, v| ca[k.to_i] = v }
+      (data['category_assignments'] || {}).each { |k, v| (ne = remap[k.to_i]) && ca[ne] = v }
       TakeoffTool.category_assignments = ca
 
       # Restore cost code assignments
       cca = {}
-      (data['cost_code_assignments'] || {}).each { |k, v| cca[k.to_i] = v }
+      (data['cost_code_assignments'] || {}).each { |k, v| (ne = remap[k.to_i]) && cca[ne] = v }
       TakeoffTool.cost_code_assignments = cca
 
       # Restore scan results
-      sr = (data['scan_results'] || []).map { |r| deserialize_result(r) }
+      dropped = 0
+      sr = []
+      (data['scan_results'] || []).each do |raw_r|
+        r = deserialize_result(raw_r)
+        ne = remap[r[:entity_id].to_i]
+        if ne
+          r[:entity_id] = ne
+          sr << r
+        else
+          dropped += 1
+        end
+      end
       TakeoffTool.scan_results = sr
+      TakeoffTool.invalidate_entity_cache if TakeoffTool.respond_to?(:invalidate_entity_cache)
+      puts "ScanBackup: #{dropped} backed-up results no longer match an entity and were skipped" if dropped > 0
 
       # Persist to entity attributes so a future .skp save captures it
       TakeoffTool.save_scan_to_model
@@ -200,9 +243,37 @@ module TakeoffTool
       end
     end
 
+    # Backups for exactly this model name. The timestamp part is matched
+    # explicitly so "House" does not pick up "House_v2" backups.
     def self.find_backups(model_name)
-      pattern = File.join(BACKUP_DIR, "scan_backup_#{model_name}_*.json")
-      Dir.glob(pattern).sort
+      pattern = File.join(backup_dir, "scan_backup_#{model_name}_*.json")
+      exact = /\Ascan_backup_#{Regexp.escape(model_name)}_\d{8}_\d{6}\.json\z/
+      Dir.glob(pattern).select { |f| File.basename(f) =~ exact }.sort
+    end
+
+    # old entityID (Integer) → current entityID, via persistent ids.
+    def self.translate_ids(eid_to_pid, pid_to_eid)
+      remap = {}
+      eid_to_pid.each do |old_eid, pid|
+        cur = pid_to_eid[pid.to_s]
+        remap[old_eid.to_i] = cur if cur
+      end
+      remap
+    end
+
+    def self.same_path?(a, b)
+      norm = lambda { |p| File.expand_path(p.to_s).tr('\\', '/').downcase }
+      !a.to_s.empty? && !b.to_s.empty? && norm.call(a) == norm.call(b)
+    end
+
+    # A backup can be offered only if it was written for this file (two
+    # projects can share a file name) and carries persistent ids.
+    def self.usable_for?(backup_path, model)
+      require 'json'
+      data = JSON.parse(File.read(backup_path))
+      data['eid_to_pid'].is_a?(Hash) && same_path?(data['model_path'], model.path)
+    rescue
+      false
     end
 
     def self.prune_backups(model_name)

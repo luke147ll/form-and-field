@@ -64,9 +64,9 @@ module TakeoffTool
           ok = TakeoffTool.add_cost_code(code, desc)
           if ok
             push_data
-            @dialog.execute_script("showToast('Added #{code}','success')") rescue nil
+            @dialog.execute_script("showToast(#{"Added #{code}".to_json},'success')") rescue nil
           else
-            @dialog.execute_script("showToast('Code #{code} already exists','error')") rescue nil
+            @dialog.execute_script("showToast(#{"Code #{code} already exists".to_json},'error')") rescue nil
           end
         rescue => e
           puts "[FF CostCodeEditor] ccAddCode error: #{e.message}"
@@ -107,7 +107,7 @@ module TakeoffTool
           TakeoffTool.save_user_cost_codes(cc)
           TakeoffTool.publish(EVENT_CATEGORIES_CHANGED)
           push_data
-          @dialog.execute_script("showToast('Updated #{new_code}','success')") rescue nil
+          @dialog.execute_script("showToast(#{"Updated #{new_code}".to_json},'success')") rescue nil
         rescue => e
           puts "[FF CostCodeEditor] ccEditCode error: #{e.message}"
         end
@@ -118,7 +118,7 @@ module TakeoffTool
           code = code_str.to_s.strip
           TakeoffTool.remove_cost_code(code)
           push_data
-          @dialog.execute_script("showToast('Removed #{code}','warning')") rescue nil
+          @dialog.execute_script("showToast(#{"Removed #{code}".to_json},'warning')") rescue nil
         rescue => e
           puts "[FF CostCodeEditor] ccRemoveCode error: #{e.message}"
         end

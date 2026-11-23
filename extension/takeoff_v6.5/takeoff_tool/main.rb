@@ -8,6 +8,7 @@ require 'securerandom'
 module TakeoffTool
 
   load File.join(PLUGIN_DIR, 'event_bus.rb')
+  load File.join(PLUGIN_DIR, 'user_data.rb')
   load File.join(PLUGIN_DIR, 'license_manager.rb')
   load File.join(PLUGIN_DIR, 'category_manager.rb')
   load File.join(PLUGIN_DIR, 'assembly_manager.rb')

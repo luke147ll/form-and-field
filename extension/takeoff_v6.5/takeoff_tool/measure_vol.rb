@@ -48,6 +48,7 @@ module TakeoffTool
           parts = dp_json && !dp_json.empty? ? JSON.parse(dp_json) : {}
           if parts[@part_link_id]
             parts[@part_link_id]['sourceEid'] = @measurement_group.entityID
+            parts[@part_link_id]['sourcePid'] = TakeoffTool.entity_pid(@measurement_group)
             m.set_attribute('FormAndField', 'derived_parts', JSON.generate(parts))
           end
         rescue => e
@@ -282,6 +283,7 @@ module TakeoffTool
 
         # Store reference data on the marker
         marker.set_attribute('VOL_Marker', 'source_eid', eid)
+        marker.set_attribute('VOL_Marker', 'source_pid', TakeoffTool.entity_pid(entity))
         marker.set_attribute('VOL_Marker', 'volume_in3', vol_in3)
         marker.set_attribute('VOL_Marker', 'volume_cy', vol_cy.round(4))
         marker.set_attribute('VOL_Marker', 'is_solid', is_solid)
@@ -437,8 +439,16 @@ module TakeoffTool
       return unless @measurement_group && @measurement_group.valid?
       @measurement_group.entities.grep(Sketchup::Group).each do |g|
         next unless g.valid?
-        src = g.get_attribute('VOL_Marker', 'source_eid')
-        @measured_eids[src.to_i] = true if src
+        # Stored entity ids go stale when the model is reopened; the
+        # persistent id finds the measured object again.
+        pid = g.get_attribute('VOL_Marker', 'source_pid').to_i
+        if pid > 0
+          src_ent = TakeoffTool.find_entity_by_pid(pid)
+          @measured_eids[src_ent.entityID] = true if src_ent
+        else
+          src = g.get_attribute('VOL_Marker', 'source_eid')
+          @measured_eids[src.to_i] = true if src
+        end
       end
     end
 
