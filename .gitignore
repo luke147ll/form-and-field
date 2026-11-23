@@ -8,3 +8,7 @@ extension/takeoff_v6.5/takeoff_tool/data/scan_backup_*.json
 # OS files
 .DS_Store
 Thumbs.db
+
+# Built packages — rebuild from extension/ rather than committing a copy
+*.rbz
+/takeoff_v*.zip
