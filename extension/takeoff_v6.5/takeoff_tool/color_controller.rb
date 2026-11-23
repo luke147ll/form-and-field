@@ -310,7 +310,9 @@ module TakeoffTool
       if json
         @color_settings = (JSON.parse(json) rescue {})
       else
-        # Try migrating from legacy custom_colors
+        # Nothing stored for this view: start empty (not with another view's
+        # cached settings), then try migrating from legacy custom_colors
+        @color_settings = {}
         migrate_legacy_settings
       end
     end
@@ -860,6 +862,7 @@ module TakeoffTool
     # ─── set_color / set_opacity / clear_color ───
 
     def self.set_color(level, key, hex, opacity = nil)
+      load_settings  # edit the stored settings for this view, not a stale/empty cache
       @color_settings[level] ||= {}
       existing_opacity = @color_settings.dig(level, key, 'opacity') || DEFAULT_OPACITY
       @color_settings[level][key] = { 'color' => hex, 'opacity' => opacity || existing_opacity }
@@ -881,6 +884,7 @@ module TakeoffTool
     end
 
     def self.set_opacity(level, key, value)
+      load_settings  # edit the stored settings for this view, not a stale/empty cache
       @color_settings[level] ||= {}
       @color_settings[level][key] ||= {}
       @color_settings[level][key]['opacity'] = value
@@ -895,6 +899,7 @@ module TakeoffTool
     end
 
     def self.clear_color(level, key)
+      load_settings  # edit the stored settings for this view, not a stale/empty cache
       if @color_settings[level]
         @color_settings[level].delete(key)
       end

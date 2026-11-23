@@ -4,6 +4,11 @@ module TakeoffTool
 
       # ═══ CAD OVERLAYS ═══
 
+      # The CAD tab asks for its sheet list when opened
+      dialog.add_action_callback('requestCadSheets') do |_ctx|
+        Dashboard.send_cad_sheets rescue nil
+      end
+
       dialog.add_action_callback('importCadSheet') do |_ctx|
         CadOverlay.import_sheet
       end

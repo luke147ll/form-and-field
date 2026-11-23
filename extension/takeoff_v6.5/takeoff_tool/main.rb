@@ -539,6 +539,69 @@ module TakeoffTool
     end
   end
 
+  # ─── Model switch (File > New / Open, or another model window on Mac) ───
+  # All scan state is per model. Without this the dashboard keeps showing the
+  # previous model's rows, every one pointing at an entity that no longer exists.
+  def self.on_model_switched(model)
+    return unless model
+    puts "[FF] Active model changed — resetting takeoff state"
+
+    # Close dialogs first, without letting the dashboard's deferred save write
+    # the previous model's categories into the new model.
+    Dashboard.instance_variable_set(:@data_dirty, false) rescue nil
+    Dashboard.close rescue nil
+    IdentifyDialog.close rescue nil
+    HyperParser.close rescue nil
+
+    @scan_results = []
+    @category_assignments = {}
+    @cost_code_assignments = {}
+    @entity_registry = {}
+    @entity_cache = nil
+    @multiverse_data = nil
+    @master_containers = []
+    VisibilityManager.reset rescue nil
+    SmartDiff.clear_state rescue nil
+
+    # The save-stamp observer was attached to the previous model only
+    begin
+      @_ff_observer_instance ||= FFModelObserver.new
+      model.remove_observer(@_ff_observer_instance) rescue nil
+      model.add_observer(@_ff_observer_instance)
+    rescue => e
+      puts "[FF] Could not attach model observer: #{e.message}"
+    end
+
+    # Restore this model's saved scan once it has finished loading
+    UI.start_timer(0.5, false) do
+      begin
+        if load_scan_from_model
+          Scanner.recalculate_sf rescue nil
+          ColorController.strip_baked_ff_materials if defined?(ColorController)
+          refresh_sf_material_colors rescue nil
+          remap_assembly_entity_ids rescue nil
+        end
+      rescue => e
+        puts "[FF] Model switch restore error: #{e.message}"
+      end
+    end
+  end
+
+  class FFAppObserver < Sketchup::AppObserver
+    def onNewModel(model);  TakeoffTool.on_model_switched(model); end
+    def onOpenModel(model); TakeoffTool.on_model_switched(model); end
+
+    # Mac only: fires when another open model's window is brought forward
+    def onActivateModel(model)
+      TakeoffTool.on_model_switched(model)
+    end
+  end
+
+  unless @_ff_app_observer_attached
+    Sketchup.add_observer(FFAppObserver.new)
+    @_ff_app_observer_attached = true
+  end
+
   def self.open_dashboard
     if @scan_results.empty?
       unless load_scan_from_model

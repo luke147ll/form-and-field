@@ -541,6 +541,11 @@ module TakeoffTool
 
       # Refresh all open dialogs (dashboard, HP, identify)
       TakeoffTool.broadcast_category_update
+      # Category-scan measurement totals depend on category membership
+      if defined?(Dashboard) && Dashboard.visible?
+        Dashboard.invalidate_measurement_cache
+        Dashboard.send_measurement_data
+      end
 
       send_commit_result(true, "#{count} entities → #{category}")
     end

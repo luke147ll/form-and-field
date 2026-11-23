@@ -368,13 +368,9 @@ module TakeoffTool
       http.open_timeout = 10
       http.read_timeout = 10
 
-      # SketchUp's Ruby may have SSL cert issues on some systems.
-      # Try VERIFY_PEER first; fall back to VERIFY_NONE if needed.
-      begin
-        http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-      rescue
-        http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-      end
+      # Always verify the licence server's certificate. (The old rescue that
+      # "fell back" to VERIFY_NONE could never run: the assignment cannot raise.)
+      http.verify_mode = OpenSSL::SSL::VERIFY_PEER
 
       request = Net::HTTP::Post.new(uri.path)
       request['Content-Type'] = 'application/json'

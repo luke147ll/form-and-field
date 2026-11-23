@@ -26,6 +26,7 @@ module TakeoffTool
   def self.apply_category_to_selection(entities, category)
     count = 0
     first_old_cat = nil
+    entities = entities.select { |e| e.respond_to?(:valid?) && e.valid? }
     entities.each do |e|
       next unless e.respond_to?(:set_attribute) && e.respond_to?(:entityID)
       eid = e.entityID
@@ -74,6 +75,9 @@ module TakeoffTool
     # Refresh dashboard if open
     if Dashboard.visible?
       Dashboard.send_data(filtered_scan_results, @category_assignments, @cost_code_assignments)
+      # Category-scan measurement totals depend on category membership
+      Dashboard.invalidate_measurement_cache
+      Dashboard.send_measurement_data
     end
   end
 

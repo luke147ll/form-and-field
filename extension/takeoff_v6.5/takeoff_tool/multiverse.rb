@@ -83,7 +83,13 @@ module TakeoffTool
       existing = e.get_attribute('FormAndField', 'model_source')
       next if existing && !existing.empty?
       e.set_attribute('FormAndField', 'model_source', 'model_a')
-      e.layer = layer_a if layer_a && e.respond_to?(:layer=)
+      if layer_a && e.respond_to?(:layer=)
+        # Remember the tag this element came with (IfcBeam, Walls, ...) so
+        # removing the comparison model can put it back.
+        orig = e.layer ? e.layer.name : ''
+        e.set_attribute('FormAndField', 'mv_orig_layer', orig) unless orig == layer_a.name
+        e.layer = layer_a
+      end
       count += 1
     end
     puts "Multiverse: Tagged #{count} existing entities as model_a"
@@ -659,14 +665,43 @@ module TakeoffTool
         to_erase << e
       end
 
+      # A Model B that was imported but never scanned is not in the registry:
+      # erase its import container too, or its geometry is left behind and a
+      # later scan counts it as part of the main model.
+      # (Only when nothing of Model B was scanned — once it has been, its
+      # elements are erased individually above and committed ones must stay.)
+      if to_erase.empty? && committed_eids.empty?
+        model.entities.each do |e|
+          next unless e.valid? && e.respond_to?(:get_attribute)
+          next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+          next unless e.get_attribute('FormAndField', 'model_b_import')
+          to_erase << e
+        end
+      end
+
       to_erase.each do |e|
         next unless e.valid?
         e.erase! rescue nil
         erase_count += 1
       end
 
-      # Remove FF_Model_B layer — use false to MOVE entities to default, not delete
+      # Put Model A elements back on the tags they had before the import
       default_layer = model.layers[0]
+      restore = lambda do |e|
+        next unless e && e.valid? && e.respond_to?(:layer=)
+        orig = e.get_attribute('FormAndField', 'mv_orig_layer')
+        next if orig.nil?
+        target = orig.to_s.empty? ? nil : model.layers[orig.to_s]
+        e.layer = target || default_layer
+        e.delete_attribute('FormAndField', 'mv_orig_layer')
+      end
+      @entity_registry.each_value { |e| restore.call(e) }
+      model.definitions.each do |defn|
+        next if defn.image?
+        defn.instances.each { |inst| restore.call(inst) }
+      end
+
+      # Remove FF_Model_B layer — use false to MOVE entities to default, not delete
       layer_b = model.layers['FF_Model_B']
       if layer_b
         model.entities.each do |e|

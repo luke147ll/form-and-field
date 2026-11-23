@@ -100,6 +100,8 @@ module TakeoffTool
             puts "Identify learning capture error: #{le.message}"
           end
         end
+        # Entities deleted since they were selected cannot be reclassified
+        @current_entities = (@current_entities || []).select { |e| e.respond_to?(:valid?) && e.valid? }
         TakeoffTool.apply_category_to_selection(@current_entities, cat)
         unless sub.empty?
           @current_entities.each do |e|

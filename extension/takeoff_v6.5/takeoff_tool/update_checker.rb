@@ -2,7 +2,9 @@ module TakeoffTool
   module UpdateChecker
 
     VERSION_URL = "https://form-field.com/version.json".freeze
-    CURRENT_VERSION = "11.0.0".freeze  # bump this with each release
+    FALLBACK_URL = "https://form-field.com".freeze
+    # Follows the extension version so the two cannot drift apart
+    CURRENT_VERSION = (defined?(TakeoffTool::PLUGIN_VERSION) ? TakeoffTool::PLUGIN_VERSION : "11.0.0").freeze
 
     @checked_this_session = false
 
@@ -22,7 +24,9 @@ module TakeoffTool
         http.use_ssl = true
         http.open_timeout = 5
         http.read_timeout = 5
-        http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+        # Verify the server certificate: the response decides what the user is
+        # told and which URL is opened, so it must really come from VERSION_URL.
+        http.verify_mode = OpenSSL::SSL::VERIFY_PEER
 
         response = http.request(Net::HTTP::Get.new(uri.path))
 
@@ -32,9 +36,16 @@ module TakeoffTool
         end
 
         data = JSON.parse(response.body)
-        remote_version = data["version"]
-        download_url   = data["download"]
-        notes          = data["notes"]
+        remote_version = data["version"].to_s
+        download_url   = data["download"].to_s
+        notes          = data["notes"].to_s[0, 500]
+
+        unless remote_version =~ /\A\d+(\.\d+)*\z/
+          puts "[FF Update] Ignoring malformed version: #{remote_version.inspect}"
+          return
+        end
+        # Only ever hand a plain https link to the browser
+        download_url = FALLBACK_URL unless download_url =~ %r{\Ahttps://[^\s]+\z}i
 
         puts "[FF Update] Current: #{CURRENT_VERSION} → Remote: #{remote_version}"
 

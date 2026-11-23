@@ -122,7 +122,9 @@ module TakeoffTool
               f.puts ""
               f.puts ce("ASSEMBLY: #{asm_name}")
               zone_info = zone.empty? ? '' : "Zone: #{zone} | "
-              f.puts "#{zone_info}Items: #{modeled} modeled + #{virtual} virtual,Created: #{asm['created'] || ''},Notes: #{asm['notes'] || ''}"
+              f.puts [ce("#{zone_info}Items: #{modeled} modeled + #{virtual} virtual"),
+                      ce("Created: #{asm['created'] || ''}"),
+                      ce("Notes: #{asm['notes'] || ''}")].join(',')
               f.puts ['Part#','Name','Category','Qty','Unit','Notes','Beam Section','Beam LF'
                      ].map{|h|ce(h)}.join(',')
 
@@ -133,7 +135,7 @@ module TakeoffTool
                   p['beam_net_section'] || '', p['beam_linear_ft'] ? p['beam_linear_ft'].round(1).to_s : ''
                 ].map{|v| ce(v.to_s)}.join(',')
               end
-              f.puts "SUBTOTAL: #{parts.length} parts (#{modeled} modeled#{virtual > 0 ? ", #{virtual} virtual" : ''})"
+              f.puts ce("SUBTOTAL: #{parts.length} parts (#{modeled} modeled#{virtual > 0 ? ", #{virtual} virtual" : ''})")
             end
           end
         end
@@ -146,6 +148,10 @@ module TakeoffTool
     # ─── SINGLE ASSEMBLY EXPORT ───
 
     def self.export_assembly(asm_id)
+      unless TakeoffTool::LicenseManager.licensed?
+        UI.messagebox("A valid Form and Field license is required to export.\nGo to Extensions > Form and Field > License to activate.")
+        return
+      end
       assemblies = TakeoffTool.load_assemblies
       asm = assemblies[asm_id.to_s]
       return UI.messagebox("Assembly not found.") unless asm
@@ -171,8 +177,8 @@ module TakeoffTool
         File.open(path, 'w') do |f|
           f.puts ce("ASSEMBLY: #{asm_name}")
           zone_line = zone.empty? ? '' : "Zone: #{zone} | "
-          f.puts "#{zone_line}Items: #{modeled} modeled + #{virtual} virtual | Created: #{asm['created'] || ''}"
-          f.puts "Notes: #{asm['notes'] || ''}" unless (asm['notes'] || '').empty?
+          f.puts ce("#{zone_line}Items: #{modeled} modeled + #{virtual} virtual | Created: #{asm['created'] || ''}")
+          f.puts ce("Notes: #{asm['notes'] || ''}") unless (asm['notes'] || '').empty?
           f.puts ""
           f.puts ['Part#','Name','Category','Qty','Unit','Notes','Beam Section','Beam LF'
                  ].map{|h|ce(h)}.join(',')
@@ -186,7 +192,7 @@ module TakeoffTool
           end
 
           f.puts ""
-          f.puts "SUBTOTAL: #{parts.length} parts (#{modeled} modeled#{virtual > 0 ? ", #{virtual} virtual" : ''})"
+          f.puts ce("SUBTOTAL: #{parts.length} parts (#{modeled} modeled#{virtual > 0 ? ", #{virtual} virtual" : ''})")
 
           # Category subtotals
           by_cat = {}
@@ -701,6 +707,10 @@ module TakeoffTool
 
     def self.export_model(scan_results:, category_assignments:, cost_code_assignments:,
                           include_takeoff: true, include_measurements: true, include_notes: true)
+      unless TakeoffTool::LicenseManager.licensed?
+        UI.messagebox("A valid Form and Field license is required to export.\nGo to Extensions > Form and Field > License to activate.")
+        return
+      end
       model = Sketchup.active_model
       return UI.messagebox("No active model.") unless model
 
@@ -713,57 +723,84 @@ module TakeoffTool
       return unless path
       path += '.skp' unless path.downcase.end_with?('.skp')
 
-      need_strip = !include_takeoff || !include_measurements || !include_notes
-
       begin
+        # Everything below happens inside one operation that is aborted after
+        # the copy is written, so the open model is left exactly as it was.
+        model.start_operation('FF Export Prep', true)
+
         # ── Stamp current FF data to model attributes before save ──
         stamp_ff_metadata(model, scan_results, category_assignments, cost_code_assignments)
 
-        if need_strip
-          # Use an operation to temporarily strip excluded data,
-          # save the copy, then abort to restore everything.
-          model.start_operation('FF Export Prep', true)
-
-          unless include_measurements
-            # Delete all TakeoffMeasurement groups
-            to_erase = []
-            model.entities.grep(Sketchup::Group).each do |grp|
-              next unless grp.valid?
-              to_erase << grp if grp.get_attribute('TakeoffMeasurement', 'type')
-            end
-            to_erase.each { |g| g.erase! if g.valid? }
+        unless include_measurements
+          # Delete all TakeoffMeasurement groups
+          to_erase = []
+          model.entities.grep(Sketchup::Group).each do |grp|
+            next unless grp.valid?
+            to_erase << grp if grp.get_attribute('TakeoffMeasurement', 'type')
           end
-
-          unless include_notes
-            # Clear notes attribute
-            model.set_attribute('FormAndField', 'ff_notes', '{}')
-            model.set_attribute('FormAndField', 'ff_authors', '{}')
-          end
-
-          unless include_takeoff
-            # Clear category assignments, cost codes, containers, assemblies
-            model.set_attribute('FormAndField', 'category_assignments', '{}')
-            model.set_attribute('FormAndField', 'cost_code_assignments', '{}')
-            model.set_attribute('FormAndField', 'master_containers', '[]')
-            model.set_attribute('FormAndField', 'assemblies', '{}')
-            model.set_attribute('FormAndField', 'master_subcategories', '{}')
-            model.set_attribute('FormAndField', 'category_mt', '{}')
-          end
-
-          model.save(path)
-          model.abort_operation  # Restores everything — original model untouched
-        else
-          # All included — just save a copy directly
-          model.save(path)
+          to_erase.each { |g| g.erase! if g.valid? }
+          model.set_attribute('FormAndField', 'derived_parts', '{}')
         end
 
-        UI.messagebox("Model exported:\n#{path}")
-        puts "[FF] export_model: saved to #{path}"
+        unless include_notes
+          # Clear notes attribute
+          model.set_attribute('FormAndField', 'ff_notes', '{}')
+          model.set_attribute('FormAndField', 'ff_authors', '{}')
+        end
+
+        strip_takeoff_data(model) unless include_takeoff
+
+        # save_copy writes the file without re-pointing the open model at it
+        # (model.save would make the export the document being edited).
+        saved = model.save_copy(path)
+        model.abort_operation  # Restores everything — original model untouched
+
+        if saved
+          UI.messagebox("Model exported:\n#{path}")
+        else
+          UI.messagebox("Export failed: SketchUp could not write\n#{path}")
+        end
       rescue => e
         # Safety: abort if we started an operation
         model.abort_operation rescue nil
         UI.messagebox("Export failed: #{e.message}")
         puts "[FF] export_model error: #{e.message}\n#{e.backtrace.first(5).join("\n")}"
+      end
+    end
+
+    # Removes every place takeoff classification is stored, for an export the
+    # recipient should receive as bare geometry: the model-level maps, the
+    # per-category measurement types, and the per-entity scan/assignment data.
+    # Called inside the export operation, which is aborted afterwards.
+    def self.strip_takeoff_data(model)
+      {
+        'category_assignments' => '{}', 'cost_code_assignments' => '{}',
+        'saved_category_assignments' => '{}', 'saved_cost_code_assignments' => '{}',
+        'master_containers' => '[]', 'assemblies' => '{}',
+        'master_subcategories' => '{}', 'category_mt' => '{}',
+        'derived_parts' => '{}', 'parts' => '{}',
+        'multiverse' => '', 'smart_diff_cache' => '', 'vault' => ''
+      }.each { |key, empty| model.set_attribute('FormAndField', key, empty) }
+      ff_dict = model.attribute_dictionary('FormAndField')
+      if ff_dict
+        %w[scan_version scan_time scan_count def_count].each { |key| ff_dict.delete_key(key) }
+      end
+
+      dicts = model.attribute_dictionaries
+      if dicts
+        %w[TakeoffMeasurementTypes TakeoffSFNormals].each { |name| dicts.delete(name) }
+      end
+
+      model.definitions.each do |defn|
+        next if defn.image?
+        defn.instances.each do |inst|
+          next unless inst.valid?
+          # Measurement groups are governed by the separate measurements option
+          next if inst.get_attribute('TakeoffMeasurement', 'type')
+          ad = inst.attribute_dictionaries
+          next unless ad
+          %w[TakeoffAssignments TakeoffScanData].each { |name| ad.delete(name) }
+        end
       end
     end
 
@@ -800,9 +837,15 @@ module TakeoffTool
 
     private
 
+    # CSV-escape one field. Text that a spreadsheet would run as a formula
+    # (leading = + - @, tab or CR) is prefixed with an apostrophe so a name
+    # from an imported model cannot execute; plain numbers are left alone.
     def self.ce(s)
       s = s.to_s
-      s.include?(',') || s.include?('"') || s.include?("\n") ? '"' + s.gsub('"','""') + '"' : s
+      if s =~ /\A[=+\-@\t\r]/ && s !~ /\A[+-]?\d+(\.\d+)?\z/
+        s = "'" + s
+      end
+      s =~ /[,"\r\n]/ ? '"' + s.gsub('"', '""') + '"' : s
     end
 
     def self.h(s)

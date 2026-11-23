@@ -68,7 +68,7 @@ module TakeoffTool
 
           @isolation_active = true
           @isolation_source = source.to_s
-          @isolated_entity_ids = id_set
+          @isolated_entity_ids = id_set.dup  # mutated by hide/show/recat below
           @hidden_entity_ids = Set.new
           @isolated_categories = nil
 
@@ -111,6 +111,9 @@ module TakeoffTool
               end
               e.visible = false
               @hidden_entity_ids.add(eid)
+              # Keep the isolation snapshot in step, or the next
+              # ColorController.enforce_isolation would un-hide this entity
+              @isolated_entity_ids.delete(eid) if @isolation_active
             end
           end
           m.commit_operation
@@ -150,6 +153,7 @@ module TakeoffTool
               e.visible = true
               regular << e
               @hidden_entity_ids.delete(eid)
+              @isolated_entity_ids.add(eid) if @isolation_active
             end
           end
           Highlighter.ensure_ancestors_visible(regular, m) if regular.any?
@@ -248,6 +252,16 @@ module TakeoffTool
         else
           # Entity-based isolation: check if eid is in the isolated set
           should_show = @isolated_entity_ids.include?(eid)
+        end
+
+        # Record the outcome in the isolation snapshot. Without this the next
+        # highlight / colour action re-applied the old set and the reclassified
+        # entity popped back into (or out of) view.
+        if should_show
+          @isolated_entity_ids.add(eid)
+          @hidden_entity_ids.delete(eid)
+        else
+          @isolated_entity_ids.delete(eid)
         end
 
         m.start_operation('Update Isolation', true)
