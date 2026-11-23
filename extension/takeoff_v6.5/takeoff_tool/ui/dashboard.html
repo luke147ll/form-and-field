@@ -2531,7 +2531,7 @@ function buildDD(){
     if(r.function)fnM[r.function]++;
   }
   // Merge master subcategories into sub filter (use full list for dropdown)
-  for(var mk in ALL_MSUB){if(ALL_MSUB.hasOwnProperty(mk)){var ma=ALL_MSUB[mk];for(var mi=0;mi<ma.length;mi++){if(!subM[ma[mi]]){subM[ma[mi]]=0;subs.push(ma[mi]);}}}}
+  for(var mk in ALL_MSUB){if(ALL_MSUB.hasOwnProperty(mk)){var ma=ALL_MSUB[mk];for(var mi=0;mi<ma.length;mi++){if(subM[ma[mi]]===undefined){subM[ma[mi]]=0;subs.push(ma[mi]);}}}}
   cats.sort();ccs.sort();subs.sort();mats.sort();sizes.sort();tags.sort();ets.sort();fns.sort();
   var prevC=document.getElementById('fC').value;
   var prevCC=document.getElementById('fCC').value;
@@ -3066,16 +3066,18 @@ function buildCCOptions(selectedCode){
 
 function buildCatCCSelect(cat,currentCode){
   var em=currentCode?'':'empty';
-  return '<span class="cat-cc '+em+'" data-catall="'+X2(cat)+'" onclick="event.stopPropagation();openCCBadge(this,event)" title="Cost code for '+X(cat)+'">'+(currentCode||'\u2014')+'</span>';
+  return '<span class="cat-cc '+em+'" data-catall="'+X(cat)+'" onclick="event.stopPropagation();openCCBadge(this,event)" title="Cost code for '+X(cat)+'">'+(currentCode||'\u2014')+'</span>';
 }
 
 function setCatCC(cat,code){
   /* Collect all entity IDs in this category */
   var ids=[];
   for(var i=0;i<D.length;i++){
-    if(D[i].category===cat){ids.push(String(D[i].entityId));D[i].costCode=code;}
+    if(D[i].category===cat)ids.push(String(D[i].entityId));
   }
   if(ids.length>0){
+    recordUndo(ids,'costCode',code);
+    for(var j=0;j<D.length;j++){if(D[j].category===cat)D[j].costCode=code;}
     callJSON('bulkSetCostCode',{eids:ids,val:code});
   }
   /* Update local mapping */
@@ -3101,10 +3103,10 @@ function renderEntityRow(row,gBy,gk,isChild){
   }
   if(row.isPart){
     if(gBy==='category'){
-      h+='<td><select class="cs" onchange="doMovePartCat(\''+X(row.definitionName)+'\',this.value)" style="max-width:90px">'+co+'</select></td>';
+      h+='<td><select class="cs" onchange="doMovePartCat(\''+X2(row.definitionName)+'\',this.value)" style="max-width:90px">'+co+'</select></td>';
       h+='<td></td>';
     }else{
-      h+='<td><select class="cs" onchange="doMovePartCat(\''+X(row.definitionName)+'\',this.value)">'+co+'</select></td>';
+      h+='<td><select class="cs" onchange="doMovePartCat(\''+X2(row.definitionName)+'\',this.value)">'+co+'</select></td>';
       h+='<td></td>';
       h+='<td>'+buildPartSubSelect(row)+'</td>';
     }
@@ -3118,7 +3120,7 @@ function renderEntityRow(row,gBy,gk,isChild){
   }
   if(row.isPart){
     h+='<td title="'+X(row.definitionName)+' - click to rename"><span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:9px;font-weight:700;background:#f9e2af;color:#1e1e2e;margin-right:5px;letter-spacing:0.5px;vertical-align:middle">PART</span>';
-    h+='<span style="cursor:pointer;border-bottom:1px dashed #6c7086" onclick="doRenamePart(\''+X(row.definitionName)+'\')">'+X(T(row.definitionName,24))+'</span>';
+    h+='<span style="cursor:pointer;border-bottom:1px dashed #6c7086" onclick="doRenamePart(\''+X2(row.definitionName)+'\')">'+X(T(row.definitionName,24))+'</span>';
     h+=' <span style="font-size:10px;color:#6c7086">('+row.partChildCount+')</span>';
     h+='</td>';
     h+='<td></td>';
@@ -3272,8 +3274,12 @@ function applyCCPick(code,eid,cat,sub,catall){
     setCatCC(cat,code);
   } else if(cat){
     var ids=[];
-    for(var i=0;i<D.length;i++){if(D[i].category===cat&&(D[i].subcategory||'')===sub){ids.push(String(D[i].entityId));D[i].costCode=code;}}
-    if(ids.length){recordUndo(ids,'costCode',code);callJSON('bulkSetCostCode',{eids:ids,val:code});}
+    for(var i=0;i<D.length;i++){if(D[i].category===cat&&(D[i].subcategory||'')===sub)ids.push(String(D[i].entityId));}
+    if(ids.length){
+      recordUndo(ids,'costCode',code); /* before D changes, so the old codes are captured */
+      for(var i2=0;i2<D.length;i2++){if(D[i2].category===cat&&(D[i2].subcategory||'')===sub)D[i2].costCode=code;}
+      callJSON('bulkSetCostCode',{eids:ids,val:code});
+    }
   }
   if(badge){badge.textContent=code||'--';badge.classList.toggle('empty',!code);}
 }
@@ -3404,7 +3410,7 @@ function renderGroups(){
     var catColorStyle=catCol?' style="--cat-color:'+catCol+'"':'';
     h+='<div class="cg'+(isOpen?' open':'')+isoClass+'" id="cg_'+gi+'"'+catColorStyle+'>';
     // ── HEADER ──
-    h+='<div class="cgh'+(isOpen?'':' closed')+'" onclick="togCat('+gi+',\''+X2(gk)+'\')" data-cat="'+X2(gk)+'" ondragover="onCatDragOver(event,\''+X2(gk)+'\')" ondragleave="onCatDragLeave(event)" ondrop="onCatDrop(event,\''+X2(gk)+'\')">';
+    h+='<div class="cgh'+(isOpen?'':' closed')+'" onclick="togCat('+gi+',\''+X2(gk)+'\')" data-cat="'+X(gk)+'" ondragover="onCatDragOver(event,\''+X2(gk)+'\')" ondragleave="onCatDragLeave(event)" ondrop="onCatDrop(event,\''+X2(gk)+'\')">';
     // Eye toggle
     h+='<button class="ey'+(catVis?'':' off')+'" onclick="event.stopPropagation();togCatVis(\''+X2(gk)+'\')" title="'+(catVis?'Hide':'Show')+'">'+(catVis?ICO_EYE_OPEN:ICO_EYE_CLOSED)+'</button>';
     var catIsoA=ISO_CATS&&ISO_CATS[gk];
@@ -3517,7 +3523,7 @@ function renderGroups(){
           var _sc=grpCount(subArr);
           var scSelAll=true;for(var sci=0;sci<subArr.length;sci++){if(!SEL[subArr[sci].entityId]){scSelAll=false;break;}}
 
-          h+='<div class="subcat-group'+(sOpen?'':' collapsed')+'" data-cat="'+X2(gk)+'" data-sub="'+X2(curSub)+'">';
+          h+='<div class="subcat-group'+(sOpen?'':' collapsed')+'" data-cat="'+X(gk)+'" data-sub="'+X(curSub)+'">';
           h+='<div class="subcat-header"'+dragAttr+' oncontextmenu="onSubHdrContext(event,\''+X2(gk)+'\',\''+X2(curSub)+'\')" onclick="togSub(\''+X2(sKey)+'\')">';
           /* Check */
           h+='<div class="sc-check'+(scSelAll&&subArr.length?' checked':'')+'" onclick="event.stopPropagation();togScCheck(\''+X2(gk)+'\',\''+X2(curSub)+'\')">'+(scSelAll&&subArr.length?ICO_CHK:'')+'</div>';
@@ -3533,7 +3539,7 @@ function renderGroups(){
           h+='<span class="sc-count">('+_sc+(subArr.length!==_sc?' +'+( subArr.length-_sc):'')+')  </span>';
           /* Cost code badge */
           var scCC=subPrimaryCC(subArr);
-          h+='<span class="sc-cc'+(scCC?'':' empty')+'" data-cat="'+X2(gk)+'" data-sub="'+X2(curSub)+'" onclick="event.stopPropagation();openCCBadge(this,event)" title="Cost code">';
+          h+='<span class="sc-cc'+(scCC?'':' empty')+'" data-cat="'+X(gk)+'" data-sub="'+X(curSub)+'" onclick="event.stopPropagation();openCCBadge(this,event)" title="Cost code">';
           h+=(scCC||'--');
           h+='</span>';
           h+='<span class="sc-spacer"></span>';
@@ -3571,7 +3577,7 @@ function renderGroups(){
         var uSelAll=true;for(var usi2=0;usi2<unassigned.length;usi2++){if(!SEL[unassigned[usi2].entityId]){uSelAll=false;break;}}
         var uCount=grpCount(unassigned);
 
-        h+='<div class="subcat-group'+(uOpen?'':' collapsed')+'" data-cat="'+X2(gk)+'" data-sub="">';
+        h+='<div class="subcat-group'+(uOpen?'':' collapsed')+'" data-cat="'+X(gk)+'" data-sub="">';
         h+='<div class="subcat-header sc-none" onclick="togSub(\''+X2(uKey)+'\')">';
         h+='<div class="sc-check'+(uSelAll&&unassigned.length?' checked':'')+'" onclick="event.stopPropagation();togScCheck(\''+X2(gk)+'\',\'\')">'+(uSelAll&&unassigned.length?ICO_CHK:'')+'</div>';
         h+='<span class="sc-chev">'+ICO_CHEV+'</span>';
@@ -3628,7 +3634,7 @@ function renderGroups(){
       var nsSelAll=true;for(var nsi2=0;nsi2<items.length;nsi2++){if(!SEL[items[nsi2].entityId]){nsSelAll=false;break;}}
       var nsCount=grpCount(items);
 
-      h+='<div class="subcat-group'+(nsOpen?'':' collapsed')+'" data-cat="'+X2(gk)+'" data-sub="">';
+      h+='<div class="subcat-group'+(nsOpen?'':' collapsed')+'" data-cat="'+X(gk)+'" data-sub="">';
       h+='<div class="subcat-header sc-none" onclick="togSub(\''+X2(nsKey)+'\')">';
       h+='<div class="sc-check'+(nsSelAll&&items.length?' checked':'')+'" onclick="event.stopPropagation();togScCheck(\''+X2(gk)+'\',\'\')">'+(nsSelAll&&items.length?ICO_CHK:'')+'</div>';
       h+='<span class="sc-chev">'+ICO_CHEV+'</span>';
@@ -3721,7 +3727,7 @@ function renderContainerGroups(){
 
     var ccol=cm.color||'#b4befe';
     h+='<div class="cont'+(isOpen?' open':'')+'" id="cont_'+ci+'" style="--cat-color:'+ccol+'">';
-    h+='<div class="cont-hdr" data-cont="'+X2(cm.name)+'" onclick="togCont(\''+X2(cm.name)+'\')" ondragover="onContDragOver(event,\''+X2(cm.name)+'\')" ondragleave="onContDragLeave(event)" ondrop="onContDrop(event,\''+X2(cm.name)+'\')">';
+    h+='<div class="cont-hdr" data-cont="'+X(cm.name)+'" onclick="togCont(\''+X2(cm.name)+'\')" ondragover="onContDragOver(event,\''+X2(cm.name)+'\')" ondragleave="onContDragLeave(event)" ondrop="onContDrop(event,\''+X2(cm.name)+'\')">';
     h+='<span class="arr">&#9660;</span>';
     var contBadge=X(cm.name).substring(0,2).toUpperCase();
     h+='<span class="cat-badge" style="background:'+ccol+'">'+contBadge+'</span>';
@@ -3754,7 +3760,7 @@ function renderContainerGroups(){
         var isoClass=ISO_CATS?(ISO_CATS[gk]?' iso-active':' iso-dimmed'):'';
         var gi=contIdx+'_'+ki;
         h+='<div class="cg'+(catIsOpen?' open':'')+isoClass+(isEmpty?' cg-empty':'')+'" id="cg_'+gi+'">';
-        h+='<div class="cgh'+(catIsOpen?'':' closed')+'" draggable="true" onclick="togCat(\''+gi+'\',\''+X2(gk)+'\')" data-cat="'+X2(gk)+'" ondragstart="onCatContDragStart(event,\''+X2(gk)+'\',\''+X2(cm.name)+'\')" ondragend="onCatContDragEnd(event)" ondragover="onCatDragOver(event,\''+X2(gk)+'\')" ondragleave="onCatDragLeave(event)" ondrop="onCatDrop(event,\''+X2(gk)+'\')">';
+        h+='<div class="cgh'+(catIsOpen?'':' closed')+'" draggable="true" onclick="togCat(\''+gi+'\',\''+X2(gk)+'\')" data-cat="'+X(gk)+'" ondragstart="onCatContDragStart(event,\''+X2(gk)+'\',\''+X2(cm.name)+'\')" ondragend="onCatContDragEnd(event)" ondragover="onCatDragOver(event,\''+X2(gk)+'\')" ondragleave="onCatDragLeave(event)" ondrop="onCatDrop(event,\''+X2(gk)+'\')">';
         h+='<input type="checkbox" style="width:14px;height:14px;margin:0;cursor:pointer;accent-color:var(--blue)" onclick="event.stopPropagation()" onchange="selGrpAll(\''+X2(gk)+'\',this.checked)">';
         h+='<button class="ey'+(catVis2?'':' off')+'" onclick="event.stopPropagation();togCatVis(\''+X2(gk)+'\')" title="'+(catVis2?'Hide':'Show')+'">'+(catVis2?ICO_EYE_OPEN:ICO_EYE_CLOSED)+'</button>';
         var catCol=(CCOL.categories||{})[gk]||'';
@@ -3855,7 +3861,7 @@ function renderContainerGroups(){
               var _sc=grpCount(subArr);
               var scSelAll=true;for(var sci=0;sci<subArr.length;sci++){if(!SEL[subArr[sci].entityId]){scSelAll=false;break;}}
 
-              h+='<div class="subcat-group'+(sOpen?'':' collapsed')+'" data-cat="'+X2(gk)+'" data-sub="'+X2(curSub)+'">';
+              h+='<div class="subcat-group'+(sOpen?'':' collapsed')+'" data-cat="'+X(gk)+'" data-sub="'+X(curSub)+'">';
               h+='<div class="subcat-header"'+dragAttr+' oncontextmenu="onSubHdrContext(event,\''+X2(gk)+'\',\''+X2(curSub)+'\')" onclick="togSub(\''+X2(sKey)+'\')">';
               h+='<div class="sc-check'+(scSelAll&&subArr.length?' checked':'')+'" onclick="event.stopPropagation();togScCheck(\''+X2(gk)+'\',\''+X2(curSub)+'\')">'+(scSelAll&&subArr.length?ICO_CHK:'')+'</div>';
               h+='<span class="sc-chev">'+ICO_CHEV+'</span>';
@@ -3865,7 +3871,7 @@ function renderContainerGroups(){
               h+='<span class="sc-count">('+_sc+(subArr.length!==_sc?' +'+( subArr.length-_sc):'')+')  </span>';
               /* Cost code badge */
               var scCC2=subPrimaryCC(subArr);
-              h+='<span class="sc-cc'+(scCC2?'':' empty')+'" data-cat="'+X2(gk)+'" data-sub="'+X2(curSub)+'" onclick="event.stopPropagation();openCCBadge(this,event)" title="Cost code">';
+              h+='<span class="sc-cc'+(scCC2?'':' empty')+'" data-cat="'+X(gk)+'" data-sub="'+X(curSub)+'" onclick="event.stopPropagation();openCCBadge(this,event)" title="Cost code">';
               h+=(scCC2||'--');
               h+='</span>';
               h+='<span class="sc-spacer"></span>';
@@ -3897,7 +3903,7 @@ function renderContainerGroups(){
             var cuSelAll=true;for(var cusi=0;cusi<cUnassigned.length;cusi++){if(!SEL[cUnassigned[cusi].entityId]){cuSelAll=false;break;}}
             var cuCount=grpCount(cUnassigned);
 
-            h+='<div class="subcat-group'+(cuOpen?'':' collapsed')+'" data-cat="'+X2(gk)+'" data-sub="">';
+            h+='<div class="subcat-group'+(cuOpen?'':' collapsed')+'" data-cat="'+X(gk)+'" data-sub="">';
             h+='<div class="subcat-header sc-none" onclick="togSub(\''+X2(cuKey)+'\')">';
             h+='<div class="sc-check'+(cuSelAll&&cUnassigned.length?' checked':'')+'" onclick="event.stopPropagation();togScCheck(\''+X2(gk)+'\',\'\')">'+(cuSelAll&&cUnassigned.length?ICO_CHK:'')+'</div>';
             h+='<span class="sc-chev">'+ICO_CHEV+'</span>';
@@ -3954,7 +3960,7 @@ function renderContainerGroups(){
           var cnsSelAll=true;for(var cnsi2=0;cnsi2<items.length;cnsi2++){if(!SEL[items[cnsi2].entityId]){cnsSelAll=false;break;}}
           var cnsCount=grpCount(items);
 
-          h+='<div class="subcat-group'+(cnsOpen?'':' collapsed')+'" data-cat="'+X2(gk)+'" data-sub="">';
+          h+='<div class="subcat-group'+(cnsOpen?'':' collapsed')+'" data-cat="'+X(gk)+'" data-sub="">';
           h+='<div class="subcat-header sc-none" onclick="togSub(\''+X2(cnsKey)+'\')">';
           h+='<div class="sc-check'+(cnsSelAll&&items.length?' checked':'')+'" onclick="event.stopPropagation();togScCheck(\''+X2(gk)+'\',\'\')">'+(cnsSelAll&&items.length?ICO_CHK:'')+'</div>';
           h+='<span class="sc-chev">'+ICO_CHEV+'</span>';
@@ -4226,7 +4232,7 @@ function showMoveConfirm(sCat,sub,tCat,count,headerEl){
   cancelMove();
   var bar=document.createElement('div');
   bar.id='moveConfirmBar';bar.className='move-confirm-bar';
-  var se=function(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,'&#39;').replace(/"/g,'&quot;');};
+  var se=X2; /* args sit inside a quoted JS string in an inline handler */
   bar.innerHTML='<span class="mc-text">Move <strong>'+X(sub)+'</strong> ('+count+') to <strong>'+X(tCat)+'</strong>?</span>'
     +'<span class="mc-actions">'
     +'<span class="mc-btn mc-confirm" onclick="doConfirmMove(\''+se(sCat)+'\',\''+se(sub)+'\',\''+se(tCat)+'\')">Move</span>'
@@ -4287,7 +4293,7 @@ function showCatMoveConfirm(catName,fromCont,toCont,count,headerEl){
   cancelMove();
   var bar=document.createElement('div');
   bar.id='moveConfirmBar';bar.className='move-confirm-bar';
-  var se=function(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,'&#39;').replace(/"/g,'&quot;');};
+  var se=X2; /* args sit inside a quoted JS string in an inline handler */
   bar.innerHTML='<span class="mc-text">Move <strong>'+X(catName)+'</strong> ('+count+') from '+X(fromCont)+' to <strong>'+X(toCont)+'</strong>?</span>'
     +'<span class="mc-actions">'
     +'<span class="mc-btn mc-confirm" onclick="doConfirmCatMove(\''+se(catName)+'\',\''+se(toCont)+'\')">Move</span>'
@@ -4583,7 +4589,7 @@ function doRenamePart(oldName){
 }
 function buildPartSubSelect(row){
   var cat=row.category||'Uncategorized',cur=row.subcategory||'';
-  var subs=ALL_MSUB[cat]||[],h='<select class="cs" onchange="doMovePartSub(\''+X(row.definitionName)+'\',this.value)" style="max-width:90px">';
+  var subs=ALL_MSUB[cat]||[],h='<select class="cs" onchange="doMovePartSub(\''+X2(row.definitionName)+'\',this.value)" style="max-width:90px">';
   h+='<option value="">--</option>';
   var inList=false;
   for(var i=0;i<subs.length;i++){
@@ -4637,10 +4643,11 @@ function toggleCosmeticSel(){
   var ids=getSelIds();
   if(!ids.length){showToast('Select items first','warning');return;}
   /* If any selected are NOT cosmetic, mark all cosmetic. Otherwise unmark all. */
+  /* SEL keys are strings, entityId is a number: compare via the SEL map */
   var anyNonCos=false;
-  for(var i=0;i<D.length;i++){if(ids.indexOf(D[i].entityId)!==-1&&!D[i].cosmetic){anyNonCos=true;break;}}
+  for(var i=0;i<D.length;i++){if(SEL.hasOwnProperty(D[i].entityId)&&!D[i].cosmetic){anyNonCos=true;break;}}
   var val=anyNonCos;
-  for(var i=0;i<D.length;i++){if(ids.indexOf(D[i].entityId)!==-1)D[i].cosmetic=val;}
+  for(var i=0;i<D.length;i++){if(SEL.hasOwnProperty(D[i].entityId))D[i].cosmetic=val;}
   callJSON('setCosmetic',{eids:ids,val:val});
   showToast((val?'Marked ':'Unmarked ')+ids.length+' items '+(val?'cosmetic':'counted'),'success');
   renderGroups();
@@ -4795,7 +4802,7 @@ window.addEventListener('blur',function(){if(getSelIds().length)clearSel();});
     if(t.closest('button,a,select,input,label,.ib,.hb,.ck'))return;
     var row=t.closest('tr');
     if(row&&row.id&&row.id.charAt(0)==='r')return;
-    if(t.closest('.cat-hdr,.sub-hdr,.show-more-row,.cont-hdr,.add-cat-btn,.add-container,.entity-row,.e-check,.sc-check'))return;
+    if(t.closest('.cgh,.subcat-header,.sc-show-more,.cat-hdr,.sub-hdr,.show-more-row,.cont-hdr,.add-cat-btn,.add-container,.entity-row,.e-check,.sc-check'))return;
     if(t.closest('#bulkBar,.bulk,.selection-bar,.modal-bg,.modal-card,#scanBackdrop'))return;
     clearSel();
   });
@@ -5033,28 +5040,51 @@ function commitCatRename(oldName,newName){
 /* ═══ UNDO ═══ */
 function getFieldVal(eid,field){for(var i=0;i<D.length;i++){if(String(D[i].entityId)===String(eid))return D[i][field]||'';}return '';}
 function recordUndo(ids,field,newVal){
-  var ch=[];for(var j=0;j<ids.length;j++){var old=getFieldVal(ids[j],field);if(old!==newVal)ch.push({eid:ids[j],field:field,oldVal:old,newVal:newVal});}
+  var ch=[];for(var j=0;j<ids.length;j++){var old=getFieldVal(ids[j],field);if(old!==newVal){
+    ch.push({eid:ids[j],field:field,oldVal:old,newVal:newVal});
+    /* A category change clears the subcategory, so remember it for undo */
+    if(field==='category'){var oldSub=getFieldVal(ids[j],'subcategory');if(oldSub)ch.push({eid:ids[j],field:'subcategory',oldVal:oldSub,newVal:''});}
+  }}
   if(ch.length){UNDO.push(ch);if(UNDO.length>UNDO_MAX)UNDO.shift();updateUndoBtn();}
 }
 function updateUndoBtn(){var b=document.getElementById('undoBtn');if(b)b.disabled=!UNDO.length;}
 function doUndo(){
   if(!UNDO.length)return;
   var ch=UNDO.pop(),needFilt=false,needDD=false;
+  /* Restore local rows, and group the changes by field+value so a bulk edit
+     is undone with one bridge call per value instead of one per entity. */
+  var byEid={};for(var i=0;i<D.length;i++)byEid[String(D[i].entityId)]=D[i];
+  var groups=[],gIdx={};
   for(var c=0;c<ch.length;c++){
-    var x=ch[c],eid=x.eid,f=x.field,val=x.oldVal;
-    for(var i=0;i<D.length;i++){if(String(D[i].entityId)===String(eid)){D[i][f]=val;break;}}
-    if(f==='category'){callJSON('setCategory',{eid:eid,val:val});needFilt=true;}
-    else if(f==='costCode')callJSON('setCostCode',{eid:eid,val:val});
-    else if(f==='subcategory'){callJSON('setSubcategory',{eid:eid,val:val});needDD=true;}
-    else if(f==='sizeNominal')callJSON('setSize',{eid:eid,val:val});
+    var x=ch[c],row=byEid[String(x.eid)];
+    if(row)row[x.field]=x.oldVal;
+    var gkey=x.field+'\u0001'+x.oldVal;
+    if(gIdx[gkey]===undefined){gIdx[gkey]=groups.length;groups.push({field:x.field,val:x.oldVal,eids:[]});}
+    groups[gIdx[gkey]].eids.push(x.eid);
+    if(x.field==='subcategory')needDD=true;
     needFilt=true;
+  }
+  /* Categories first: setting a category clears the subcategory on the Ruby
+     side, so subcategories must be restored after it. */
+  groups.sort(function(a,b){return (a.field==='category'?0:1)-(b.field==='category'?0:1);});
+  for(var g=0;g<groups.length;g++){
+    var G=groups[g],one=G.eids.length===1;
+    if(G.field==='category'){if(one)callJSON('setCategory',{eid:G.eids[0],val:G.val});else callJSON('bulkSetCategory',{eids:G.eids,val:G.val});}
+    else if(G.field==='costCode'){if(one)callJSON('setCostCode',{eid:G.eids[0],val:G.val});else callJSON('bulkSetCostCode',{eids:G.eids,val:G.val});}
+    /* bulk form always: it re-sends data, so the restored value survives the refresh setCategory triggers */
+    else if(G.field==='subcategory')callJSON('bulkSetSubcategory',{eids:G.eids,val:G.val});
+    else if(G.field==='sizeNominal'){for(var k=0;k<G.eids.length;k++)callJSON('setSize',{eid:G.eids[k],val:G.val});}
   }
   if(needDD)buildDD();
   if(needFilt)filt();
   updateUndoBtn();
 }
 document.addEventListener('keydown',function(e){
-  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();doUndo();}
+  if((e.ctrlKey||e.metaKey)&&(e.key==='z'||e.key==='Z')&&!e.shiftKey){
+    /* Leave native text undo alone while typing in a field */
+    var ut=e.target,utn=ut&&ut.tagName;
+    if(!(utn==='INPUT'||utn==='TEXTAREA'||utn==='SELECT'||(ut&&ut.isContentEditable))){e.preventDefault();doUndo();}
+  }
   /* Ctrl+Tab / Ctrl+Shift+Tab: cycle tabs */
   if((e.ctrlKey||e.metaKey)&&e.key==='Tab'){
     e.preventDefault();
@@ -5166,11 +5196,14 @@ function applySetSub(eid,v){
   if(ids.length>1){callJSON('bulkSetSubcategory',{eids:ids,val:v});}
   else{callJSON('setSubcategory',{eid:eid,val:v});}
   for(var i=0;i<D.length;i++){if(ids.length>1?SEL[D[i].entityId]:String(D[i].entityId)===String(eid))D[i].subcategory=v;}
+  buildDD();
+  /* Move the row(s) under the new subcategory header and refresh counts,
+     then flash them where they now sit */
+  filt();
   for(var j=0;j<ids.length;j++){
     var row=document.getElementById('r'+ids[j]);
     if(row){row.style.background='#2d4a2d';(function(r){setTimeout(function(){r.style.background='';},1500);})(row);}
   }
-  buildDD();
 }
 function doSetSub(el){
   var eid=el.getAttribute('data-eid'),v=el.value.trim();
@@ -5199,8 +5232,12 @@ function scrollToEntity(eid){
   row.style.background='#2d4a2d';setTimeout(function(){row.style.background='';},3000);
 }
 
-function X(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'):'';}
-function X2(s){return s?String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"):'';}
+/* X: HTML text / attribute-value escaper (use for element text, data-*, value=). */
+function X(s){return s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'):'';}
+/* X2: escaper for a single-quoted JS string inside an inline handler attribute,
+   e.g. onclick="fn('...')". Everything risky becomes a JS \xNN escape, so the
+   result is safe in the JS literal and cannot end or alter the HTML attribute. */
+function X2(s){return s?String(s).replace(/[\\'"<>&\n\r\u2028\u2029]/g,function(c){var h=c.charCodeAt(0).toString(16);return h.length<=2?'\\x'+('0'+h).slice(-2):'\\u'+h;}):'';}
 function T(s,n){return s&&s.length>n?s.substr(0,n)+'...':s||'';}
 
 

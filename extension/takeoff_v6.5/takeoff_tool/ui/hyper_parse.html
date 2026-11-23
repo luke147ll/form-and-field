@@ -399,7 +399,7 @@ function renderGroups(){
 
 function esc(s){
   if(!s)return '';
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 function toggleGroup(idx,e){
@@ -638,8 +638,8 @@ function receiveSampledProperties(json){
     // Show sample panel
     document.getElementById('resultsArea').classList.remove('show');
     document.getElementById('samplePanel').style.display='flex';
-    var catLabel=curCat==='Uncategorized'?'<span style="color:#f38ba8">Uncategorized</span>':'<span style="color:#a6e3a1">'+curCat+'</span>';
-    document.getElementById('sampleInfo').innerHTML='Entity #'+SAMPLE_EID+' \u2014 '+catLabel+(curSub?' / <span style="color:#89b4fa">'+curSub+'</span>':'');
+    var catLabel=curCat==='Uncategorized'?'<span style="color:#f38ba8">Uncategorized</span>':'<span style="color:#a6e3a1">'+esc(curCat)+'</span>';
+    document.getElementById('sampleInfo').innerHTML='Entity #'+SAMPLE_EID+' \u2014 '+catLabel+(curSub?' / <span style="color:#89b4fa">'+esc(curSub)+'</span>':'');
     document.getElementById('statusText').textContent='Inspecting entity #'+SAMPLE_EID+' — '+curCat;
     // Remember checked property keys across grabs
     var wasChecked={};

@@ -298,8 +298,10 @@
       return d.innerHTML;
     }
 
+    /* JS-string escaper for values placed inside quoted args of inline handlers:
+       risky characters become \\xNN escapes, safe for both the JS literal and the HTML attribute. */
     function escQ(s) {
-      return (s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return String(s==null?'':s).replace(/[\\'"<>&\n\r\u2028\u2029]/g,function(c){var h=c.charCodeAt(0).toString(16);return h.length<=2?'\\x'+('0'+h).slice(-2):'\\u'+h;});
     }
 
     document.getElementById('tplName').addEventListener('keydown', function(e) {

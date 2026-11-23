@@ -2,7 +2,7 @@
 function populateDebugCatSelect(){
   var sel=document.getElementById('debugCatSelect');if(!sel)return;
   var prev=sel.value,h='<option value="">-- category --</option>';
-  for(var i=0;i<CA.length;i++){if(CA[i]==='_IGNORE')continue;h+='<option value="'+X2(CA[i])+'"'+(CA[i]===prev?' selected':'')+'>'+X(CA[i])+'</option>';}
+  for(var i=0;i<CA.length;i++){if(CA[i]==='_IGNORE')continue;h+='<option value="'+X(CA[i])+'"'+(CA[i]===prev?' selected':'')+'>'+X(CA[i])+'</option>';}
   sel.innerHTML=h;
 }
 var MEAS=[],openMeasCats={},SCAN_TOTALS={},DERIVED={};
@@ -1306,7 +1306,7 @@ function apfSrcChange(eid){
         if(m.eid===eid)continue;
         if(m.type==='BENCHMARK'||m.type==='NOTE'||m.type==='CARD')continue;
         var lbl=(m.label||m.category||'Measurement')+' \u2014 '+fmtMeasVal(m.value,m.unit)+' '+(m.type||'');
-        opts+='<option value="'+m.eid+'" data-label="'+X2(m.label||m.category||'')+'" data-unit="'+(m.unit||m.type||'SF')+'">'+X(lbl)+'</option>';
+        opts+='<option value="'+m.eid+'" data-label="'+X(m.label||m.category||'')+'" data-unit="'+(m.unit||m.type||'SF')+'">'+X(lbl)+'</option>';
       }
       linkSel.innerHTML=opts;
       apfLinkChange(eid);

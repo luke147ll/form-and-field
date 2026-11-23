@@ -92,7 +92,8 @@ function pnRender(){
   // Sort
   if(_pnSort==='urgency'){
     var urgOrd={CRITICAL:0,HIGH:1,NORMAL:2,LOW:3};
-    filtered.sort(function(a,b){return(urgOrd[a.urgency]||2)-(urgOrd[b.urgency]||2)||(b.updated||'').localeCompare(a.updated||'');});
+    var uo=function(n){return urgOrd.hasOwnProperty(n.urgency)?urgOrd[n.urgency]:2;};
+    filtered.sort(function(a,b){return uo(a)-uo(b)||(b.updated||'').localeCompare(a.updated||'');});
   }else if(_pnSort==='type'){
     filtered.sort(function(a,b){return(a.type||'').localeCompare(b.type||'')||(b.updated||'').localeCompare(a.updated||'');});
   }else{
@@ -143,7 +144,7 @@ function pnRenderCard(n){
   h+='<span style="color:#585b70">&middot;</span>';
   h+='<span>'+pnTimeAgo(n.updated||n.created)+'</span>';
   if(n.entity_pid&&n.entity_label){
-    h+='<span class="pn-entity-chip" onclick="event.stopPropagation();call(\'zoomToNoteEntity\',\''+X(n.entity_pid)+'\')">'+X(n.entity_label)+'</span>';
+    h+='<span class="pn-entity-chip" onclick="event.stopPropagation();call(\'zoomToNoteEntity\',\''+X2(n.entity_pid)+'\')">'+X(n.entity_label)+'</span>';
   }
   var rc=(n.responses||[]).length;
   if(rc>0)h+='<span class="pn-replies-count">'+rc+' repl'+(rc>1?'ies':'y')+'</span>';
@@ -173,7 +174,7 @@ function pnRenderCard(n){
     // Actions
     h+='<div class="pn-card-actions">';
     if(n.tag_eid){
-      h+='<button class="hb" onclick="event.stopPropagation();call(\'zoomToEntity\',\''+X(String(n.tag_eid))+'\')" style="color:#a6e3a1;border-color:rgba(166,227,161,0.3)" title="Zoom to 3D note tag in model"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><circle cx="7" cy="7" r="4"/><line x1="10" y1="10" x2="14" y2="14"/></svg> Zoom</button>';
+      h+='<button class="hb" onclick="event.stopPropagation();call(\'zoomToEntity\',\''+X2(String(n.tag_eid))+'\')" style="color:#a6e3a1;border-color:rgba(166,227,161,0.3)" title="Zoom to 3D note tag in model"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><circle cx="7" cy="7" r="4"/><line x1="10" y1="10" x2="14" y2="14"/></svg> Zoom</button>';
     }else{
       h+='<button class="hb disabled" style="color:#45475a;border-color:#313244;cursor:default" title="Place a 3D tag first to enable zoom"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><circle cx="7" cy="7" r="4"/><line x1="10" y1="10" x2="14" y2="14"/></svg> Zoom</button>';
     }

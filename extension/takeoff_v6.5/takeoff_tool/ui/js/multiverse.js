@@ -340,9 +340,9 @@ function populateSDCatFilter(){
   for(var cn2 in contCats){
     if(!contCats.hasOwnProperty(cn2)||contCats[cn2].length===0)continue;
     h+='<optgroup label="'+X(cn2)+'">';
-    h+='<option value="__cont__'+X2(cn2)+'" style="font-weight:700;color:#cba6f7;">'+X(cn2)+' (all)</option>';
+    h+='<option value="__cont__'+X(cn2)+'" style="font-weight:700;color:#cba6f7;">'+X(cn2)+' (all)</option>';
     for(var k=0;k<contCats[cn2].length;k++){
-      h+='<option value="'+X2(contCats[cn2][k])+'">'+X(contCats[cn2][k])+'</option>';
+      h+='<option value="'+X(contCats[cn2][k])+'">'+X(contCats[cn2][k])+'</option>';
     }
     h+='</optgroup>';
   }
@@ -509,17 +509,17 @@ function buildSplitCatDD(panel){
       var inCont=cont.categories.filter(function(c){return cats[c.name];}).sort(function(a,b){return a.name.toLowerCase().localeCompare(b.name.toLowerCase());});
       if(!inCont.length)continue;
       h+='<optgroup label="'+X(cont.name)+'">';
-      for(var j=0;j<inCont.length;j++)h+='<option value="'+X2(inCont[j].name)+'">'+X(inCont[j].name)+'</option>';
+      for(var j=0;j<inCont.length;j++)h+='<option value="'+X(inCont[j].name)+'">'+X(inCont[j].name)+'</option>';
       h+='</optgroup>';
     }
     // Any categories not in containers
     var contCatSet={};
     for(var ci2=0;ci2<CONTAINERS.length;ci2++){(CONTAINERS[ci2].categories||[]).forEach(function(c){contCatSet[c.name]=true;});}
     var orphans=Object.keys(cats).filter(function(c){return !contCatSet[c];}).sort();
-    if(orphans.length){h+='<optgroup label="Other">';for(i=0;i<orphans.length;i++)h+='<option value="'+X2(orphans[i])+'">'+X(orphans[i])+'</option>';h+='</optgroup>';}
+    if(orphans.length){h+='<optgroup label="Other">';for(i=0;i<orphans.length;i++)h+='<option value="'+X(orphans[i])+'">'+X(orphans[i])+'</option>';h+='</optgroup>';}
   }else{
     var sorted=Object.keys(cats).sort();
-    for(i=0;i<sorted.length;i++)h+='<option value="'+X2(sorted[i])+'">'+X(sorted[i])+'</option>';
+    for(i=0;i<sorted.length;i++)h+='<option value="'+X(sorted[i])+'">'+X(sorted[i])+'</option>';
   }
   sel.innerHTML=h;
   sel.value=cur;
@@ -580,7 +580,7 @@ function renderSplitPanel(panel){
     catH+='<div class="cgh'+(isOpen2?'':' closed')+'" onclick="togSplitCat(\''+panel+'\',\''+X2(gk)+'\')">';
     catH+='<button class="ey'+(catVis2?'':' off')+'" onclick="event.stopPropagation();togSplitCatVis(\''+panel+'\',\''+X2(gk)+'\')">'+(catVis2?ICO_EYE_OPEN:ICO_EYE_CLOSED)+'</button>';
     var isIso2=(splitIsolateState[panel]===gk);
-    catH+='<button class="split-iso-btn'+(isIso2?' iso-active':'')+'" data-cat="'+X2(gk)+'" onclick="event.stopPropagation();isolateSplitCat(\''+X2(gk)+'\',\''+panel+'\')" title="Isolate">&#8857;</button>';
+    catH+='<button class="split-iso-btn'+(isIso2?' iso-active':'')+'" data-cat="'+X(gk)+'" onclick="event.stopPropagation();isolateSplitCat(\''+X2(gk)+'\',\''+panel+'\')" title="Isolate">&#8857;</button>';
     if(panel==='b'){catH+='<button class="split-commit-btn" onclick="event.stopPropagation();commitCategory(\''+X2(gk)+'\')" title="Commit to Model A">&#8599;</button>';}
     // hidden for release: apple graph selector
     // var isAppled=!!graphCats[gk];
@@ -1494,4 +1494,4 @@ function scCreateCat(idx){
   inp.value='';
 }
 
-function escQ(s){return (s||'').replace(/'/g,"\\'").replace(/\\/g,"\\\\");}
+function escQ(s){return X2(s);}

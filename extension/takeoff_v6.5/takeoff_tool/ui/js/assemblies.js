@@ -481,7 +481,7 @@ function renderAsmPanelV2(){
           h+='<span style="font-weight:700;color:var(--green);min-width:22px;text-align:right;font-size:11px">'+bm.count+'</span>';
           h+='<span style="font-weight:600;color:var(--sapphire);min-width:38px;text-align:right;font-size:10px">'+(bm.totalLF||0).toFixed(1)+'\'</span>';
           h+='<span style="font-weight:600;color:var(--yellow);min-width:46px;text-align:right;font-size:10px">'+Math.round(secBF)+' BF</span>';
-          h+='<button class="ac2-rm" onclick="event.stopPropagation();showConfirmModal(\'Remove '+bm.count+' '+X(bm.defn)+' from assembly?\',function(){callJSON(\'removePartsFromAssembly\',{asmId:'+si+',eids:'+bmEidsStr+'})})" title="Remove from assembly"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
+          h+='<button class="ac2-rm" onclick="event.stopPropagation();showConfirmModal(\'Remove '+bm.count+' '+X2(bm.defn)+' from assembly?\',function(){callJSON(\'removePartsFromAssembly\',{asmId:'+si+',eids:'+bmEidsStr+'})})" title="Remove from assembly"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
           h+='</div>';
 
           // Expanded subrows

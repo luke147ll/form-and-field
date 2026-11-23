@@ -32,6 +32,9 @@ var ICO_EYE_OFF='<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 
 var ICO_ZOOM='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
 var ICO_DEL='<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
 function X(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+/* JS-string escaper for values placed inside quoted args of inline handlers:
+   risky characters become \\xNN escapes, safe for both the JS literal and the HTML attribute. */
+function JQ(s){return String(s==null?'':s).replace(/[\\'"<>&\n\r\u2028\u2029]/g,function(c){var h=c.charCodeAt(0).toString(16);return h.length<=2?'\\x'+('0'+h).slice(-2):'\\u'+h;});}
 function updateSheets(sheets){
   var el=document.getElementById('sheets');
   if(!sheets||!sheets.length){el.innerHTML='<div class="empty">No CAD sheets imported yet.</div>';return;}
@@ -46,7 +49,7 @@ function updateSheets(sheets){
     h+='<button class="'+(s.visible?'active':'')+'" onclick="sketchup.toggleSheet(\''+s.eid+'\')" title="'+(s.visible?'Hide':'Show')+'">'+( s.visible?ICO_EYE:ICO_EYE_OFF)+'</button>';
     h+='<button onclick="sketchup.zoomSheet(\''+s.eid+'\')" title="Zoom to Sheet">'+ICO_ZOOM+'</button>';
     if(s.sheet_type==='section'){h+='<button onclick="sketchup.alignSheet(\''+s.eid+'\')" title="Align Section" style="font-size:10px;font-weight:700;color:#cba6f7">&#x2316;</button>';}
-    h+='<button class="del" onclick="if(confirm(\'Delete '+X(s.name)+'?\'))sketchup.deleteSheet(\''+s.eid+'\')" title="Delete">'+ICO_DEL+'</button>';
+    h+='<button class="del" onclick="if(confirm(\'Delete '+JQ(s.name)+'?\'))sketchup.deleteSheet(\''+s.eid+'\')" title="Delete">'+ICO_DEL+'</button>';
     h+='</div></div>';
     h+='<div class="sheet-detail">';
     h+='<span>EL. '+s.elevation_ft.toFixed(1)+"'</span>";

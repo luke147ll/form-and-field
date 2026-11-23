@@ -193,7 +193,8 @@ function pbReadCfg(type){
   } else if(type==='oncenter'){
     c.spacing=parseFloat((document.getElementById('pbSpacing')||{}).value)||32;
     c.spaceUnit=(document.getElementById('pbSpaceUnit')||{}).value||'in';
-    c.endExtra=parseInt((document.getElementById('pbEndExtra')||{}).value)||1;
+    var endEx=parseInt((document.getElementById('pbEndExtra')||{}).value,10);
+    c.endExtra=isNaN(endEx)?1:endEx; /* 0 = "None" is a valid choice */
   } else if(type==='coverage'){
     c.coverageRate=parseFloat((document.getElementById('pbCov')||{}).value)||350;
     c.covUnit=(document.getElementById('pbCovUnit')||{}).value||'SF/gal';
@@ -265,8 +266,8 @@ function pbCompute(type,parentVal,cfg){
   } else if(type==='custom'){
     if(!c.formula)return null;
     try{
-      var val=parentVal;
-      var result=eval(c.formula);
+      var result=pbEvalFormula(c.formula,parentVal);
+      if(result===null)return null;
       var order=Math.ceil(result);
       return{order:order,orderUnit:c.resultUnit||'units',raw:result};
     }catch(e){return null;}
@@ -300,8 +301,59 @@ function pbSubmit(){
   };
   callJSON('createDerivedPart',payload);
   _pbSourceEid=0;
+  var pbCode=PB_TYPES[_pbType].code; /* closePB() clears _pbType */
   closePB();
-  showToast(PB_TYPES[_pbType].code+' part "'+c.name+'" added','success');
+  showToast(pbCode+' part "'+c.name+'" added','success');
+}
+
+/* Evaluate a custom-part formula without eval(). The formula is stored in the
+   model, so a model from someone else must not be able to run script here.
+   Grammar: numbers, val, + - * / %, ^ or ** (power), parentheses, unary +/-,
+   and ceil floor round min max sqrt abs pow (with or without "Math."), PI.
+   Returns a finite number, or null if the formula is invalid. */
+function pbEvalFormula(src,val){
+  var FN={ceil:Math.ceil,floor:Math.floor,round:Math.round,min:Math.min,max:Math.max,sqrt:Math.sqrt,abs:Math.abs,pow:Math.pow};
+  var str=String(src==null?'':src),pos=0,toks=[],m;
+  var re=/\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|(Math\.)?([A-Za-z_][A-Za-z0-9_]*)|(\*\*|[-+*\/%^(),]))/y;
+  while(pos<str.length){
+    if(/^\s*$/.test(str.slice(pos)))break;
+    re.lastIndex=pos;m=re.exec(str);
+    if(!m)return null;
+    if(m[1]!==undefined)toks.push({t:'n',v:parseFloat(m[1])});
+    else if(m[3]!==undefined)toks.push({t:'id',v:m[3],math:!!m[2]});
+    else toks.push({t:'op',v:m[4]});
+    pos=re.lastIndex;
+  }
+  var i=0,bad=false;
+  function peek(v){return i<toks.length&&toks[i].t==='op'&&toks[i].v===v;}
+  function expr(){var a=term();while(peek('+')||peek('-')){var o=toks[i++].v,b=term();a=o==='+'?a+b:a-b;}return a;}
+  function term(){var a=unary();while(peek('*')||peek('/')||peek('%')){var o=toks[i++].v,b=unary();a=o==='*'?a*b:o==='/'?a/b:a%b;}return a;}
+  function unary(){if(peek('-')){i++;return -unary();}if(peek('+')){i++;return unary();}return power();}
+  function power(){var a=atom();if(peek('^')||peek('**')){i++;return Math.pow(a,unary());}return a;}
+  function atom(){
+    var tk=toks[i];
+    if(!tk){bad=true;return NaN;}
+    if(tk.t==='n'){i++;return tk.v;}
+    if(tk.t==='op'&&tk.v==='('){i++;var v=expr();if(!peek(')')){bad=true;return NaN;}i++;return v;}
+    if(tk.t==='id'){
+      i++;
+      if(peek('(')){
+        if(!FN.hasOwnProperty(tk.v)){bad=true;return NaN;}
+        i++;var args=[];
+        if(!peek(')')){args.push(expr());while(peek(',')){i++;args.push(expr());}}
+        if(!peek(')')){bad=true;return NaN;}i++;
+        return FN[tk.v].apply(null,args);
+      }
+      if(tk.v==='val'&&!tk.math)return val;
+      if(tk.v==='PI')return Math.PI;
+      bad=true;return NaN;
+    }
+    bad=true;return NaN;
+  }
+  if(!toks.length)return null;
+  var out=expr();
+  if(bad||i!==toks.length||typeof out!=='number'||!isFinite(out))return null;
+  return out;
 }
 
 /* Render a parts-builder part row */

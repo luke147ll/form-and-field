@@ -153,12 +153,13 @@ function tplRadio(lbl){
   lbl.className='tpl-item active';
   lbl.querySelector('input').checked=true;
 }
+function tplEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function receiveTemplates(json){
   try{var names=JSON.parse(json);}catch(e){return;}
   var list=document.getElementById('tplList');
   var h='<label class="tpl-item active" onclick="tplRadio(this)"><input type="radio" name="tpl" value="" checked><span>No Template</span></label>';
   for(var i=0;i<names.length;i++){
-    h+='<label class="tpl-item" onclick="tplRadio(this)"><input type="radio" name="tpl" value="'+names[i].replace(/"/g,'&quot;')+'"><span>'+names[i]+'</span></label>';
+    h+='<label class="tpl-item" onclick="tplRadio(this)"><input type="radio" name="tpl" value="'+tplEsc(names[i])+'"><span>'+tplEsc(names[i])+'</span></label>';
   }
   list.innerHTML=h;
 }

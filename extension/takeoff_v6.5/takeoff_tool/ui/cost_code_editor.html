@@ -244,7 +244,10 @@ function receiveCCData(d){
 }
 
 /* ═══ HELPERS ═══ */
-function X(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function X(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+/* JS-string escaper for values placed inside quoted args of inline handlers:
+   risky characters become \\xNN escapes, safe for both the JS literal and the HTML attribute. */
+function JQ(s){return String(s==null?'':s).replace(/[\\'"<>&\n\r\u2028\u2029]/g,function(c){var h=c.charCodeAt(0).toString(16);return h.length<=2?'\\x'+('0'+h).slice(-2):'\\u'+h;});}
 function callJSON(n,o){sketchup[n](JSON.stringify(o));}
 
 function getDivision(code){
@@ -312,8 +315,8 @@ function renderCodes(){
         // Inline edit form
         h+='<div class="cc-edit">';
         h+='<input class="cc-input code-in" id="editCodeIn" value="'+X(c.code)+'">';
-        h+='<input class="cc-input desc-in" id="editDescIn" value="'+X(c.description)+'" onkeydown="if(event.key===\'Enter\')saveEdit(\''+X(c.code)+'\')">';
-        h+='<button class="cc-save" onclick="saveEdit(\''+X(c.code)+'\')">Save</button>';
+        h+='<input class="cc-input desc-in" id="editDescIn" value="'+X(c.description)+'" onkeydown="if(event.key===\'Enter\')saveEdit(\''+JQ(c.code)+'\')">';
+        h+='<button class="cc-save" onclick="saveEdit(\''+JQ(c.code)+'\')">Save</button>';
         h+='<button class="cc-cancel" onclick="cancelEdit()">Cancel</button>';
         h+='</div>';
       } else {
@@ -321,8 +324,8 @@ function renderCodes(){
         h+='<span class="cc-code">'+X(c.code)+'</span>';
         h+='<span class="cc-desc">'+X(c.description)+'</span>';
         h+='<span class="cc-acts">';
-        h+='<button class="cc-btn" onclick="event.stopPropagation();startEdit(\''+X(c.code)+'\')" title="Edit">&#9998;</button>';
-        h+='<button class="cc-btn del" onclick="event.stopPropagation();removeCode(\''+X(c.code)+'\',\''+X(c.description)+'\')" title="Delete">&times;</button>';
+        h+='<button class="cc-btn" onclick="event.stopPropagation();startEdit(\''+JQ(c.code)+'\')" title="Edit">&#9998;</button>';
+        h+='<button class="cc-btn del" onclick="event.stopPropagation();removeCode(\''+JQ(c.code)+'\',\''+JQ(c.description)+'\')" title="Delete">&times;</button>';
         h+='</span>';
         h+='</div>';
       }
@@ -417,13 +420,13 @@ function renderCats(){
         for(var j=0;j<CODES.length;j++){if(CODES[j].code===cc){ccDesc=CODES[j].description;break;}}
         h+='<span class="cat-badge" title="'+X(cc+' '+ccDesc)+'">';
         h+='<span>'+X(cc)+'</span>';
-        h+='<span class="badge-x" onclick="event.stopPropagation();removeCatCode(\''+X(cat).replace(/'/g,"\\'")+'\',\''+X(cc)+'\')">&times;</span>';
+        h+='<span class="badge-x" onclick="event.stopPropagation();removeCatCode(\''+JQ(cat)+'\',\''+JQ(cc)+'\')">&times;</span>';
         h+='</span>';
       }
     } else {
       h+='<span class="cat-none">unassigned</span>';
     }
-    h+='<button class="cat-add-btn" onclick="event.stopPropagation();openPicker(this,\''+X(cat).replace(/'/g,"\\'")+'\')"'+'>+</button>';
+    h+='<button class="cat-add-btn" onclick="event.stopPropagation();openPicker(this,\''+JQ(cat)+'\')"'+'>+</button>';
     h+='</span>';
     h+='</div>';
   }
@@ -485,7 +488,7 @@ function buildPickerList(q){
     h+='<div class="cc-picker-div">'+X(name)+'</div>';
     for(var ci=0;ci<divItems.length;ci++){
       var c=divItems[ci];
-      h+='<button class="cc-picker-item" onclick="pickCode(\''+X(c.code)+'\')">';
+      h+='<button class="cc-picker-item" onclick="pickCode(\''+JQ(c.code)+'\')">';
       h+='<span class="pk-code">'+X(c.code)+'</span>'+X(c.description);
       h+='</button>';
     }

@@ -53,7 +53,7 @@ function renderCadPanel(){
     var catVis=list.length?list.some(function(s){return s.visible;}):false;
     var catIso=CAD_ISO&&CAD_ISO.type==='cat'&&CAD_ISO.id===k;
 
-    h+='<div class="cad-cat'+(col?' col':'')+(catIso?' iso':'')+(catVis?' has-vis':'')+'" data-cat="'+X2(k)+'" style="--cc:'+c.color+';--cg:'+c.glow+'"';
+    h+='<div class="cad-cat'+(col?' col':'')+(catIso?' iso':'')+(catVis?' has-vis':'')+'" data-cat="'+X(k)+'" style="--cc:'+c.color+';--cg:'+c.glow+'"';
     h+=' ondragover="cadDragOver(event)" ondragleave="cadDragLeave(event)" ondrop="cadDrop(event,\''+X2(k)+'\')">';
     h+='<div class="cad-cat-hdr" onclick="cadTogCol(\''+X2(k)+'\')">';
     h+='<div class="cad-chev">'+CAD_SVG_CHEV+'</div>';
@@ -92,7 +92,7 @@ function renderCadPanel(){
   }
 
   h+='<div class="cad-add-cat">';
-  h+='<input type="text" id="cadNewCatName" placeholder="New category name..." value="'+X2(addVal)+'"';
+  h+='<input type="text" id="cadNewCatName" placeholder="New category name..." value="'+X(addVal)+'"';
   h+=' onkeydown="if(event.key===\'Enter\')cadAddCat()">';
   h+='<button onclick="cadAddCat()">Add</button>';
   h+='</div>';

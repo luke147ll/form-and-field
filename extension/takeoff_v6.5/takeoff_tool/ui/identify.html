@@ -366,7 +366,7 @@ function receiveApplyResult(json){
           var l3=rows[k].querySelector('.label');
           if(l3&&l3.textContent==='Category'){
             var nr=document.createElement('div');nr.className='row';
-            nr.innerHTML='<span class="label">Subcategory</span><span class="value">'+d.subcategory+'</span>';
+            nr.innerHTML='<span class="label">Subcategory</span><span class="value"></span>';nr.querySelector('.value').textContent=d.subcategory;
             rows[k].parentNode.insertBefore(nr,rows[k].nextSibling);
             break;
           }
