@@ -206,7 +206,7 @@ module TakeoffTool
       authors = load_authors
       payload = { 'notes' => notes.values, 'authors' => authors }
       js = JSON.generate(payload)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       dialog.execute_script("if(typeof receiveNotes==='function')receiveNotes(JSON.parse(atob('#{b64}')))") rescue nil
     end
 

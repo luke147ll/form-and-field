@@ -1,3 +1,10 @@
+# Standard library used throughout the extension. Required once here so no
+# file depends on another extension having loaded them first.
+require 'json'
+require 'set'
+require 'time'          # Time#iso8601
+require 'securerandom'
+
 module TakeoffTool
 
   load File.join(PLUGIN_DIR, 'event_bus.rb')
@@ -362,8 +369,7 @@ module TakeoffTool
         flatten_stats = FlattenPass.run(m) do |msg|
           Dashboard.scan_log_msg(msg)
           if progress_dlg
-            safe = msg.to_s.gsub("\\", "\\\\").gsub("'", "\\\\'")
-            progress_dlg.execute_script("if(typeof scanMsg==='function')scanMsg('#{safe}')") rescue nil
+            progress_dlg.execute_script("if(typeof scanMsg==='function')scanMsg(#{msg.to_s.to_json})") rescue nil
           end
         end
         # Mark model as flattened so we don't re-flatten on rescan —
@@ -394,8 +400,7 @@ module TakeoffTool
         a_results, @entity_registry = Scanner.scan_model(m, model_source_filter: 'model_a') do |msg|
           Dashboard.scan_log_msg(msg)
           if progress_dlg
-            safe = msg.to_s.gsub("\\", "\\\\").gsub("'", "\\\\'")
-            progress_dlg.execute_script("if(typeof scanMsg==='function')scanMsg('#{safe}')") rescue nil
+            progress_dlg.execute_script("if(typeof scanMsg==='function')scanMsg(#{msg.to_s.to_json})") rescue nil
           end
         end
         # Merge Model B registry and results back
@@ -406,8 +411,7 @@ module TakeoffTool
         @scan_results, @entity_registry = Scanner.scan_model(m) do |msg|
           Dashboard.scan_log_msg(msg)
           if progress_dlg
-            safe = msg.to_s.gsub("\\", "\\\\").gsub("'", "\\\\'")
-            progress_dlg.execute_script("if(typeof scanMsg==='function')scanMsg('#{safe}')") rescue nil
+            progress_dlg.execute_script("if(typeof scanMsg==='function')scanMsg(#{msg.to_s.to_json})") rescue nil
           end
         end
       end

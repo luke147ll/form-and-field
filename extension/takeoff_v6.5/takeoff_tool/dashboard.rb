@@ -1,4 +1,14 @@
 module TakeoffTool
+  # Base64 of a JSON string for `JSON.parse(atob('...'))` in a dialog.
+  # atob yields one character per byte, so raw UTF-8 would arrive garbled;
+  # non-ASCII characters are sent as \uXXXX escapes instead.
+  def self.b64_json(json)
+    ascii = json.to_s.encode('UTF-8').gsub(/[^\x00-\x7F]/) do |ch|
+      ch.encode('UTF-16BE').unpack('n*').map { |u| format('\\u%04x', u) }.join
+    end
+    [ascii].pack('m0')
+  end
+
   module Dashboard
     @dialog = nil
     @data_dirty = false   # Set true when data changes; checked on close
@@ -116,7 +126,7 @@ module TakeoffTool
       return unless @dialog
       require 'json'
       js = JSON.generate(summary)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("if(typeof receiveScannerBanner==='function')receiveScannerBanner(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -138,7 +148,7 @@ module TakeoffTool
       end
       payload = { count: count, categories: cats, entities: entities }
       js = JSON.generate(payload)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("if(typeof receiveNewEntitiesBanner==='function')receiveNewEntitiesBanner(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -150,7 +160,7 @@ module TakeoffTool
       msub = TakeoffTool.master_subcategories
       payload = { groups: groups, categories: cats, subcategories: msub }
       js = JSON.generate(payload)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("if(typeof receiveScannerGroups==='function')receiveScannerGroups(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -246,7 +256,7 @@ module TakeoffTool
       js = JSON.generate(payload)
       puts "[FF send_asm] payload size: #{js.length} chars, #{payload.length} assemblies"
       # Base64 encode to eliminate all escaping issues (quotes, backslashes in part names)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("receiveAssemblies(JSON.parse(atob('#{b64}')))")
     end
 
@@ -256,7 +266,7 @@ module TakeoffTool
       parts = TakeoffTool.load_parts rescue {}
       return if parts.empty?
       js = JSON.generate(parts)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("receiveParts(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -266,7 +276,7 @@ module TakeoffTool
       data = TakeoffTool.serialize_comparison_results
       return unless data
       js = JSON.generate(data)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("receiveComparisonResults(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -277,7 +287,7 @@ module TakeoffTool
       total = diff ? diff.length : 0
       payload = { 'totalEntities' => total, 'diffActive' => TakeoffTool.diff_active? }
       js = JSON.generate(payload)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("receiveDiffResults(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -344,7 +354,7 @@ module TakeoffTool
       end
 
       require 'json'
-      b64 = [JSON.generate(hidden)].pack('m0')
+      b64 = TakeoffTool.b64_json(JSON.generate(hidden))
       @dialog.execute_script("receiveVisState(JSON.parse(atob('#{b64}')))")
     rescue => e
       puts "[FF send_vis_state] error: #{e.message}"
@@ -1045,7 +1055,7 @@ module TakeoffTool
         payload[:scanTotalsB] = scan_totals_b
       end
       js = JSON.generate(payload)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @meas_cache = b64
       @meas_cache_dirty = false
       @dialog.execute_script("receiveMeasurements(JSON.parse(atob('#{b64}')))") rescue nil
@@ -1058,7 +1068,7 @@ module TakeoffTool
       require 'json'
       sheets = CadOverlay.list_sheets
       js = JSON.generate(sheets)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("receiveCadSheets(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -1124,7 +1134,7 @@ module TakeoffTool
         payload = { models: [], activeView: 'a', comparison: [], needsScan: false, commitLog: commit_log }
       end
       js = JSON.generate(payload)
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("receiveMultiverseData(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -1133,7 +1143,7 @@ module TakeoffTool
       require 'json'
       bmk = TakeoffTool.get_elevation_benchmark
       js = bmk ? JSON.generate(bmk) : 'null'
-      b64 = [js].pack('m0')
+      b64 = TakeoffTool.b64_json(js)
       @dialog.execute_script("receiveBenchmark(JSON.parse(atob('#{b64}')))") rescue nil
     end
 
@@ -1143,7 +1153,7 @@ module TakeoffTool
         require 'json'
         payload = SectionCuts.build_payload
         js = JSON.generate(payload)
-        b64 = [js].pack('m0')
+        b64 = TakeoffTool.b64_json(js)
         @dialog.execute_script("receiveSectionCuts(JSON.parse(atob('#{b64}')))") rescue nil
       rescue => e
         puts "Dashboard: send_section_cuts error: #{e.message}\n#{e.backtrace.first(3).join("\n")}"
@@ -1161,8 +1171,7 @@ module TakeoffTool
 
     def self.scan_log_msg(msg)
       return unless @dialog && @dialog.visible?
-      esc = msg.to_s.gsub('\\', '\\\\\\\\').gsub("'", "\\\\'")
-      @dialog.execute_script("scanMsg('#{esc}')")
+      @dialog.execute_script("scanMsg(#{msg.to_s.to_json})")
     end
 
     def self.scan_log_count(n)

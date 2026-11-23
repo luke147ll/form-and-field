@@ -56,7 +56,7 @@ module TakeoffTool
       isolated = vm.isolation_active
 
       require 'json'
-      b64 = [JSON.generate({ vis: vis_map, isolated: isolated })].pack('m0')
+      b64 = TakeoffTool.b64_json(JSON.generate({ vis: vis_map, isolated: isolated }))
       @dialog.execute_script("receiveVisState(JSON.parse(atob('#{b64}')))")
     rescue => e
       puts "[FF IdentifyDialog send_vis_state] error: #{e.message}"
