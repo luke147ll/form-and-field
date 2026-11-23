@@ -79,9 +79,14 @@ module TakeoffTool
     def self.flatten_context(entities, model, stats, depth, &progress)
       return if depth > 20  # safety cap
 
-      max_iters = entities.length * 2 + 200
+      # Each pass explodes every flattenable container in the current snapshot;
+      # children exposed by those explodes are picked up on the next pass.
+      # The loop ends when a pass explodes nothing. The cap is only a guard
+      # against a runaway loop, so it is far above any real nesting depth.
+      max_iters = 10_000
       iter = 0
       changed = true
+      stuck = {}  # containers whose explode failed — never retried
 
       while changed && iter < max_iters
         changed = false
@@ -93,6 +98,7 @@ module TakeoffTool
 
         targets.each do |inst|
           next unless inst.valid?
+          next if stuck[inst]
 
           verdict = classify(inst)
 
@@ -106,6 +112,12 @@ module TakeoffTool
             end
 
             new_entities = inst.explode
+            if inst.valid?
+              # Explode did nothing (e.g. locked) — skip it from now on
+              stuck[inst] = true
+              stats[:kept] += 1
+              next
+            end
             stats[:exploded] += 1
 
             if new_entities
@@ -119,14 +131,14 @@ module TakeoffTool
             end
 
             changed = true
-            break  # restart snapshot — entities collection mutated
           when :keep
             stats[:kept] += 1
           end
         end
       end
 
-      if iter >= max_iters
+      if changed && iter >= max_iters
+        stats[:incomplete] = true
         puts "[FF Flatten] WARNING: hit iteration cap (#{max_iters}) at depth #{depth}"
       end
     end

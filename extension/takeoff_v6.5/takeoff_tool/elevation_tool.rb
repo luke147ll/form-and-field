@@ -625,13 +625,13 @@ module TakeoffTool
   def self.format_elevation(elev_value, unit)
     case unit
     when 'feet'
-      ft = elev_value.floor
-      remaining = ((elev_value - ft).abs * 12).round
-      if remaining >= 12
-        ft += (elev_value >= 0 ? 1 : -1)
-        remaining = 0
-      end
-      "EL. #{ft}'-#{remaining}\""
+      # Work in whole inches of magnitude so negatives format the same way
+      # as positives (-0.5 ft is -0'-6", not -1'-6").
+      total_in = (elev_value.abs * 12).round
+      ft = total_in / 12
+      remaining = total_in % 12
+      sign = (elev_value < 0 && total_in > 0) ? '-' : ''
+      "EL. #{sign}#{ft}'-#{remaining}\""
     when 'inches'
       "EL. #{elev_value.round(1)}\""
     when 'meters'

@@ -51,12 +51,12 @@ module TakeoffTool
             division_name: div['name'],
             name: code_def['name'],
             keywords: (code_def['keywords'] || []),
-            keyword_regexes: (code_def['keywords'] || []).map { |kw| Regexp.new(Regexp.escape(kw), Regexp::IGNORECASE) },
+            keyword_regexes: (code_def['keywords'] || []).map { |kw| word_regex(kw) },
             ifc_types: (code_def['ifc_types'] || []),
             materials: (code_def['materials'] || []),
             material_regexes: (code_def['materials'] || []).map { |m| Regexp.new(Regexp.escape(m), Regexp::IGNORECASE) },
             name_patterns: (code_def['name_patterns'] || []),
-            name_pattern_regexes: (code_def['name_patterns'] || []).map { |np| Regexp.new(Regexp.escape(np), Regexp::IGNORECASE) },
+            name_pattern_regexes: (code_def['name_patterns'] || []).map { |np| word_regex(np) },
             exclude_patterns: (code_def['exclude_patterns'] || []),
             exclude_regexes: (code_def['exclude_patterns'] || []).map { |ep| Regexp.new(Regexp.escape(ep), Regexp::IGNORECASE) },
             size_rules: code_def['size_rules'],
@@ -78,12 +78,12 @@ module TakeoffTool
           division_name: 'Rough Shell',
           name: code_def['name'],
           keywords: (code_def['keywords'] || []),
-          keyword_regexes: (code_def['keywords'] || []).map { |kw| Regexp.new(Regexp.escape(kw), Regexp::IGNORECASE) },
+          keyword_regexes: (code_def['keywords'] || []).map { |kw| word_regex(kw) },
           ifc_types: (code_def['ifc_types'] || []),
           materials: [],
           material_regexes: [],
           name_patterns: (code_def['name_patterns'] || []),
-          name_pattern_regexes: (code_def['name_patterns'] || []).map { |np| Regexp.new(Regexp.escape(np), Regexp::IGNORECASE) },
+          name_pattern_regexes: (code_def['name_patterns'] || []).map { |np| word_regex(np) },
           exclude_patterns: [],
           exclude_regexes: [],
           size_rules: nil,
@@ -93,6 +93,12 @@ module TakeoffTool
       end
 
       puts "CostCodeParser: Compiled #{@compiled_force.length} force rules, #{@compiled_codes.length} cost codes"
+    end
+
+    # Whole-word match for a keyword or name pattern (plural allowed), so
+    # "spa" does not hit "Space" and "duct" does not hit "Product".
+    def self.word_regex(term)
+      Regexp.new("(?<![a-z0-9])#{Regexp.escape(term)}(?:e?s)?(?![a-z0-9])", Regexp::IGNORECASE)
     end
 
     # Force reload (for dev)

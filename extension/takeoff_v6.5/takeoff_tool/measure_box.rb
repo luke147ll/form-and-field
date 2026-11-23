@@ -237,6 +237,7 @@ module TakeoffTool
 
     def reset_full
       @state = 0
+      @save_pending = false
       @pt1 = nil
       @pt2 = nil
       @mouse_pt = nil
@@ -1247,7 +1248,7 @@ module TakeoffTool
         # Parallel lines
         t = e / c
       else
-        t = (b * d - a * e) / denom
+        t = (a * e - b * d) / denom
       end
 
       Geom::Point3d.new(

@@ -7,11 +7,17 @@ module TakeoffTool
     CONFIDENCE_SCORES = { high: 4, medium: 3, low: 2, none: 1 }.freeze
 
     # ─── Nominal lumber sizes: actual inches → nominal label ───
+    # Dressed lumber (3/4" and 1/2" under), dressed timbers (1/2" under),
+    # and the engineered/stud widths that have no nominal equivalent.
+    # Full-sawn whole-inch sizes are handled in to_nominal.
     NOMINAL_SIZES = [
-      [1.5, '2'], [1.75, '1-3/4'], [2.625, '2-5/8'], [3.5, '4'],
-      [3.625, '3-5/8'], [5.5, '6'], [7.25, '8'], [9.25, '10'],
-      [11.25, '12'], [13.25, '14'], [15.25, '16'], [17.5, '18']
+      [0.75, '1'], [1.5, '2'], [1.75, '1-3/4'], [2.5, '3'], [2.625, '2-5/8'],
+      [3.5, '4'], [3.625, '3-5/8'], [5.5, '6'],
+      [7.25, '8'], [7.5, '8'], [9.25, '10'], [9.5, '10'],
+      [11.25, '12'], [11.5, '12'], [13.25, '14'], [13.5, '14'],
+      [15.25, '16'], [15.5, '16'], [17.5, '18']
     ].freeze
+    NOMINAL_TOLERANCE = 0.13  # just over 1/8"
 
     # ─── Material classification regexes (Strategy 3: Material + BBox) ───
     WOOD_SPECIES_RE   = /\b(Oak|White\s*Oak|Red\s*Oak|Cedar|Douglas\s*Fir|Fir|Pine|Walnut|Cherry|Maple|Poplar|Ash|Birch|Hemlock|Spruce)\b/i
@@ -113,6 +119,7 @@ module TakeoffTool
 
       # Auto-detection summary
       has_revit = model.definitions.any? { |d| !d.image? && d.name =~ /^Basic Wall|^Basic Roof|^Compound Ceiling/i }
+      @is_generic_model = !@is_ifc_model && !has_revit
       if @is_ifc_model
         progress.call("IFC model detected — IFC + material + keyword parsers active") if progress
       elsif has_revit
@@ -285,6 +292,34 @@ module TakeoffTool
       @overcount_warnings || []
     end
 
+    # Measurement type that applies to an entity in `cat`: the type the user
+    # set for that category wins, then the parser's own, then the default.
+    def self.effective_measurement_type(cat, parsed)
+      ovr = (Sketchup.active_model.get_attribute('TakeoffMeasurementTypes', cat) rescue nil)
+      return ovr if ovr && !ovr.to_s.empty?
+      (parsed && parsed[:measurement_type]) || Parser.measurement_for(cat)
+    end
+
+    # An entity moved into a category takes on that category's measurement
+    # type. Without this, a member parsed as EA/BF and moved into an SF
+    # category never gets an area and is missing from the category's SF total.
+    def self.on_category_changed(eid, cat)
+      return if cat.nil? || cat.to_s.empty? || cat == '_IGNORE'
+      ovr = (Sketchup.active_model.get_attribute('TakeoffMeasurementTypes', cat) rescue nil)
+      return unless ovr && !ovr.to_s.empty?
+      r = (TakeoffTool.scan_results || []).find { |x| x[:entity_id] == eid }
+      return unless r && r[:parsed]
+      r[:parsed][:measurement_type] = ovr
+      return unless %w[sf sf_cy sf_sheets].include?(ovr)
+
+      e = TakeoffTool.find_entity(eid)
+      return unless e && e.valid? && e.respond_to?(:definition)
+      geo_sf = face_area_for_entity(e.definition, cat, e.transformation)
+      r[:area_sf] = geo_sf.round(2) if geo_sf
+    rescue => err
+      puts "Takeoff: on_category_changed error eid=#{eid}: #{err.message}"
+    end
+
     # ═══════════════════════════════════════════════════════════
     # recalculate_sf — Re-compute area_sf for all scan results
     #   using current category assignments (no full rescan needed)
@@ -308,7 +343,7 @@ module TakeoffTool
         # Use user's assigned category, fall back to auto_category
         user_cat = ca[eid]
         cat = user_cat || r[:parsed][:auto_category]
-        mtype = r[:parsed][:measurement_type] || Parser.measurement_for(cat)
+        mtype = effective_measurement_type(cat, r[:parsed])
 
         next unless %w[sf sf_cy sf_sheets].include?(mtype)
 
@@ -398,7 +433,13 @@ module TakeoffTool
         has_known_mat = mat && (mat =~ WOOD_SPECIES_RE || mat =~ FRAMING_MAT_RE ||
                                 mat =~ ENGINEERED_MAT_RE || mat =~ STEEL_MAT_RE ||
                                 mat =~ CONCRETE_MAT_RE)
-        return unless iname || has_known_mat
+        # In a native SketchUp model the definition name is the only label an
+        # untagged component has, so a descriptive one is enough to scan it.
+        # (Revit/IFC imports keep the stricter rule: their untagged, unnamed
+        # instances are nested family geometry already counted by the parent.)
+        has_named_defn = @is_generic_model && !display.strip.empty? &&
+                         display !~ /^(Component|Group)[#\s\d]*$/i
+        return unless iname || has_known_mat || has_named_defn
         return if display =~ /^<not associated>|^Project.*\.rvt|^Undefined/i
       end
 
@@ -462,7 +503,8 @@ module TakeoffTool
       end
 
       # ─── Dimension enrichment: set size_nominal from BB when parser didn't ───
-      dims = [w, h, d].sort  # dims[0]=shortest, dims[1]=middle, dims[2]=longest
+      # Uses the tight (rotation-independent) box so angled members size correctly
+      dims = (member_dims(inst) || [w, h, d]).sort  # dims[0]=shortest, dims[1]=middle, dims[2]=longest
       cat = parsed[:auto_category]
       subcat = parsed[:auto_subcategory]
 
@@ -497,7 +539,7 @@ module TakeoffTool
       # Always use face geometry for all SF items — volume/thickness is
       # unreliable for compound structures (inflates area).
       sf_cat = inst.get_attribute('TakeoffAssignments', 'category') || cat
-      mtype = parsed[:measurement_type] || Parser.measurement_for(sf_cat)
+      mtype = effective_measurement_type(sf_cat, parsed)
       if %w[sf sf_cy sf_sheets].include?(mtype)
         geo_sf = face_area_for_entity(defn, sf_cat, inst.transformation)
         if geo_sf
@@ -612,7 +654,7 @@ module TakeoffTool
 
       # Strategy 1+2: IFC-aware parser (name-based = HIGH, tag-based = MEDIUM)
       if @is_ifc_model
-        r = IFCParser.parse_ifc(inst)
+        r = IFCParser.parse_ifc(inst, display: display, tag: tag)
         if r
           r[:confidence] ||= (r[:category_source] == 'ifc_name') ? :high : :medium
           candidates << r
@@ -624,8 +666,7 @@ module TakeoffTool
       candidates << r if r
 
       # Strategy 3.5: Cost Code Map parser
-      bb = inst.respond_to?(:bounds) ? inst.bounds : nil
-      cc_dims = bb ? [bb.width.to_f, bb.height.to_f, bb.depth.to_f] : nil
+      cc_dims = member_dims(inst)
       r = CostCodeParser.classify(display, tag, mat, ifc_type, cc_dims)
       candidates << r if r
 
@@ -661,9 +702,19 @@ module TakeoffTool
       # Tier 2: Learned rules override — user-verified classifications
       # Applied AFTER strategy selection so they always win when they match
       learned = LearningSystem.apply(display, mat, ifc_type, definition_name: defn&.name)
-      if learned
+      # A rule learned on a specific material only outranks a confident parse
+      # when this entity has that material too.
+      weak_learned = learned && !learned[:learned_material_match] &&
+                     best_score >= CONFIDENCE_SCORES[:high]
+      if learned && !weak_learned
         learned[:confidence] = :high
         learned[:cost_code_score] = 92
+        # Keep the dimensions the strategy parsers already extracted
+        if best
+          learned[:size_nominal] ||= best[:size_nominal]
+          learned[:thickness]    ||= best[:thickness]
+          learned[:element_type] ||= best[:element_type]
+        end
         best = learned
       end
 
@@ -677,13 +728,41 @@ module TakeoffTool
     # "Framing", "Oak", "Steel", "Concrete1") and bounding box gives size.
     # ═══════════════════════════════════════════════════════════
 
+    # Width/height/depth of an instance in inches, as the tighter of two boxes:
+    # the parent-space bounds (axis-aligned, so inflated for a rotated member)
+    # and the definition's own bounds scaled by the instance transformation.
+    # A 2x10 rafter placed at 45 degrees reads 1.5 x 9.25 x length, not 1.5 x 108 x 108.
+    def self.member_dims(inst)
+      return nil unless inst.respond_to?(:bounds)
+      bb = inst.bounds
+      return nil unless bb
+      outer = [bb.width.to_f, bb.height.to_f, bb.depth.to_f]
+      begin
+        defn = inst.respond_to?(:definition) ? inst.definition : nil
+        t = inst.respond_to?(:transformation) ? inst.transformation : nil
+        if defn && t && t.respond_to?(:xscale)
+          lb = defn.bounds
+          local = [lb.width.to_f * t.xscale.abs, lb.height.to_f * t.yscale.abs, lb.depth.to_f * t.zscale.abs]
+          vol_o = outer.inject(:*); vol_l = local.inject(:*)
+          tighter = if vol_o > 0 && vol_l > 0
+                      vol_l < vol_o * 0.999
+                    else
+                      local.sum < outer.sum * 0.999
+                    end
+          return local if tighter && local.max > 0
+        end
+      rescue
+      end
+      outer
+    end
+
     def self.try_material_bbox(inst, display, mat)
       return nil unless mat && !mat.empty?
 
-      bb = inst.respond_to?(:bounds) ? inst.bounds : nil
-      return nil unless bb
+      dims = member_dims(inst)
+      return nil unless dims
 
-      dims = [bb.width.to_f, bb.height.to_f, bb.depth.to_f].sort
+      dims = dims.sort
       # dims[0] = smallest (cross-section), dims[2] = longest (length)
 
       if mat =~ ENGINEERED_MAT_RE
@@ -1504,7 +1583,9 @@ module TakeoffTool
       normals.length >= 3
     end
 
-    # Convert actual inches to closest nominal lumber size (within 0.5" tolerance)
+    # Convert actual inches to a nominal lumber size label.
+    # Matches a known dressed size within 1/8"; otherwise a whole-inch
+    # dimension is full-sawn stock and is its own nominal (8.0 -> "8").
     def self.to_nominal(actual_in)
       best = nil; best_diff = 999.0
       NOMINAL_SIZES.each do |actual, nominal|
@@ -1513,7 +1594,11 @@ module TakeoffTool
           best_diff = diff; best = nominal
         end
       end
-      best_diff <= 0.5 ? best : nil
+      return best if best_diff <= NOMINAL_TOLERANCE
+
+      whole = actual_in.round
+      return whole.to_s if whole >= 1 && (actual_in - whole).abs <= NOMINAL_TOLERANCE
+      nil
     end
 
     # ═══════════════════════════════════════════════════════════
@@ -1636,6 +1721,16 @@ module TakeoffTool
       end
 
       warnings
+    end
+  end
+
+  # Keep measurement type and SF area in step with category changes from any
+  # path (dashboard row, bulk edit, Identify, Hyper Parse, context menu).
+  unless @_scanner_recat_subscribed
+    @_scanner_recat_subscribed = true
+    subscribe(EVENT_ASSIGNMENT_CHANGED) do |payload|
+      next unless payload[:key] == 'category'
+      Scanner.on_category_changed(payload[:eid], payload[:value])
     end
   end
 end

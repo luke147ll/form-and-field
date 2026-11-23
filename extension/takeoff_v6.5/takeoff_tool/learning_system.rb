@@ -114,8 +114,11 @@ module TakeoffTool
       mat_str = (mat || '').to_s.downcase
       ifc_str = (ifc_type || '').to_s
 
+      mat_class = material_class(mat_str)
+
       best = nil
       best_score = 0
+      best_mat_ok = false
 
       @rules.each do |rule|
         score = 0
@@ -123,19 +126,26 @@ module TakeoffTool
         # Multi-keyword AND matching (keywords array) or single keyword
         keywords = rule['keywords']
         if keywords.is_a?(Array) && !keywords.empty?
-          all_match = keywords.all? { |k| text.include?(k.to_s.downcase) }
+          all_match = keywords.all? { |k| keyword_match?(text, k) }
           next unless all_match
           score += 10 + (keywords.length * 3)  # bonus for more specific rules
         else
-          kw = rule['keyword'].to_s.downcase
-          next unless !kw.empty? && text.include?(kw)
+          kw = rule['keyword'].to_s
+          next unless !kw.empty? && keyword_match?(text, kw)
           score += 10
         end
 
-        # Material bonus
+        # A rule learned on one material family never applies to another
+        # (an Oak "Beam" rule must not claim a Concrete "Grade Beam").
         rule_mat = rule['material'].to_s.downcase
+        rule_class = material_class(rule_mat)
+        next if rule_class && mat_class && rule_class != mat_class
+
+        # Material bonus
+        mat_ok = rule_mat.empty?
         if !rule_mat.empty? && !mat_str.empty? && mat_str.include?(rule_mat)
           score += 5
+          mat_ok = true
         end
 
         # IFC type bonus
@@ -151,6 +161,7 @@ module TakeoffTool
         if score > best_score
           best_score = score
           best = rule
+          best_mat_ok = mat_ok
         end
       end
 
@@ -173,8 +184,31 @@ module TakeoffTool
         confidence: :high,
         cost_code: best['to_cost_code'].to_s.empty? ? nil : best['to_cost_code'],
         learned_keyword: kw_display,
-        learned_times: best['times_applied']
+        learned_times: best['times_applied'],
+        # false when the rule names a material this entity does not have
+        learned_material_match: best_mat_ok
       }
+    end
+
+    # Whole-word keyword match (plural allowed), so "Nut" does not hit
+    # "Walnut" and "ATR" does not hit "Theatre".
+    def self.keyword_match?(text, keyword)
+      kw = keyword.to_s.downcase
+      return false if kw.empty?
+      @kw_regex ||= {}
+      re = (@kw_regex[kw] ||= /(?<![a-z0-9])#{Regexp.escape(kw)}(?:e?s)?(?![a-z0-9])/)
+      !!(text =~ re)
+    end
+
+    # Coarse material family for a material name: :wood, :steel, :concrete or nil.
+    def self.material_class(name)
+      n = name.to_s
+      return nil if n.empty?
+      return :concrete if n =~ /\bconcrete\b|\bcmu\b|\bmasonry\b|\bgrout\b/i && n !~ /concrete\s*steel/i
+      return :steel    if n =~ /\b(steel|iron|galvanized|rebar)\d*\b/i
+      return :wood     if n =~ /\b(oak|cedar|fir|pine|walnut|cherry|maple|poplar|ash|birch|hemlock|spruce|lvl|lsl|psl|microlam|parallam|glulam|plywood|osb|lumber|timber|wood)\b/i ||
+                          n =~ /^framing\d*$/i
+      nil
     end
 
     # ═══════════════════════════════════════════════════════════

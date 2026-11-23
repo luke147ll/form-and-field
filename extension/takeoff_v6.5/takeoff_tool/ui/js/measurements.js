@@ -95,11 +95,19 @@ function renderMeasPanel(){
     var tk3=typeKeys[ti],t=MTYPES[tk3];
     if(!measTypeFilter[tk3])continue;
     var total=0;
-    for(var fi=0;fi<filtered.length;fi++){if(measTypeKey(filtered[fi].type,filtered[fi].unit)===tk3)total+=filtered[fi].value||0;}
+    /* Vol strip is in CF: VOL measurements and CY parts arrive in cubic yards */
+    for(var fi=0;fi<filtered.length;fi++){
+      var fm=filtered[fi];
+      if(measTypeKey(fm.type,fm.unit)!==tk3)continue;
+      total+=(fm.value||0)*(tk3==='vol'&&fm.unit==='CY'?27:1);
+    }
     for(var did in filteredDerived){
       if(!filteredDerived.hasOwnProperty(did))continue;
-      var ddp=filteredDerived[did],ddk=ddp.unit==='LF'?'lf':ddp.unit==='CF'?'vol':'sf';
-      if(ddk===tk3)total+=(ddp.computedValue||0);
+      /* Only parts in this strip's own unit count toward it (an EA or
+         sheet-count part is not square feet) */
+      var ddp=filteredDerived[did];
+      var ddk=ddp.unit==='LF'?'lf':ddp.unit==='SF'?'sf':(ddp.unit==='CF'||ddp.unit==='CY')?'vol':null;
+      if(ddk===tk3)total+=(ddp.computedValue||0)*(ddp.unit==='CY'?27:1);
     }
     if(total===0&&tk3!=='elev')continue;
     var disp=tk3==='elev'?filtered.filter(function(m2){return measTypeKey(m2.type,m2.unit)==='elev'}).length+' pts':total.toLocaleString(undefined,{maximumFractionDigits:1})+' '+t.unit;
@@ -576,7 +584,7 @@ function Q(s){return '"'+((s==null?'':s).toString().replace(/"/g,'""'))+'"';}
 function csvSafe(s){return (s||'').replace(/\u2014/g,'-').replace(/\u2013/g,'-').replace(/\u00d7/g,'x').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"');}
 function measCleanUnit(mm){
   if(mm.type==='SF')return 'SF';if(mm.type==='LF')return 'LF';
-  if(mm.type==='VOL')return 'CF';if(mm.type==='COUNT')return 'EA';
+  if(mm.type==='VOL')return 'CY';if(mm.type==='COUNT')return 'EA';
   if(mm.type==='WALL')return 'LF';if(mm.type==='ELEV')return 'FT';return mm.unit||'';
 }
 var CSV_HDR='Parent,Category,Cost Code,Part,Qty,Height/Length,Type,Unit,Waste %,Order Desc\n';

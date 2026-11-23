@@ -969,7 +969,7 @@ module TakeoffTool
             dirty = true
           end
 
-        elsif src == 'tool_sf' || src == 'tool_lf' || src == 'linked'
+        elsif %w[tool_sf tool_poly_sf tool_lf tool_vol linked].include?(src)
           # Read value from linked child/adopted measurement group
           src_eid = (v['sourceEid'] || 0).to_i
           base = 0.0
@@ -980,13 +980,29 @@ module TakeoffTool
             if grp && grp.valid?
               vis = grp.get_attribute('TakeoffMeasurement', 'highlights_visible') != false
               grp_type = grp.get_attribute('TakeoffMeasurement', 'type')
-              if grp_type == 'SF' || src == 'tool_sf'
+              if grp_type == 'SF' || src == 'tool_sf' || src == 'tool_poly_sf'
                 geo_faces = grp.entities.grep(Sketchup::Face)
                 base = geo_faces.any? ? (geo_faces.sum { |f| f.area } / 144.0).round(2) : 0.0
               elsif grp_type == 'LF' || src == 'tool_lf'
                 base = (grp.get_attribute('TakeoffMeasurement', 'total_ft') || 0).to_f
               elsif grp_type == 'BOX'
                 base = (grp.get_attribute('TakeoffMeasurement', 'volume_cf') || 0).to_f
+              elsif grp_type == 'VOL' || src == 'tool_vol'
+                # Cubic yards, summed from the per-object markers
+                markers = grp.entities.grep(Sketchup::Group).select { |g|
+                  g.valid? && g.get_attribute('VOL_Marker', 'volume_cy')
+                }
+                base = if markers.any?
+                         markers.sum { |g| (g.get_attribute('VOL_Marker', 'volume_cy') || 0).to_f }
+                       else
+                         (grp.get_attribute('TakeoffMeasurement', 'total_cy') || 0).to_f
+                       end
+              elsif grp_type == 'WALL'
+                base = (grp.get_attribute('TakeoffMeasurement', 'total_lf') || 0).to_f
+              elsif grp_type == 'COUNT'
+                base = grp.entities.grep(Sketchup::Group).count { |g|
+                  g.valid? && g.get_attribute('COUNT_Marker', 'placed')
+                }.to_f
               end
             end
           end

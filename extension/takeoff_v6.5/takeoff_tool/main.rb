@@ -366,8 +366,9 @@ module TakeoffTool
             progress_dlg.execute_script("if(typeof scanMsg==='function')scanMsg('#{safe}')") rescue nil
           end
         end
-        # Mark model as flattened so we don't re-flatten on rescan
-        m.set_attribute('FF_Flatten', 'flattened', true)
+        # Mark model as flattened so we don't re-flatten on rescan —
+        # unless the pass stopped early, in which case the next scan retries.
+        m.set_attribute('FF_Flatten', 'flattened', true) unless flatten_stats[:incomplete]
         msg = "Flatten complete: #{flatten_stats[:exploded]} containers removed, #{flatten_stats[:kept]} assemblies kept"
         Dashboard.scan_log_msg(msg) rescue nil
         puts "[FF] #{msg}"

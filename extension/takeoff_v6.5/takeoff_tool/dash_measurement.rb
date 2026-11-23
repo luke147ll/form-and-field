@@ -270,6 +270,8 @@ module TakeoffTool
           # Activate the appropriate measurement tool with part_link_id
           if src_type == 'tool_sf'
             m.select_tool(MeasureSFTool.new(cat, label: label, color: color, part_link_id: id))
+          elsif src_type == 'tool_poly_sf'
+            m.select_tool(MeasurePolySFTool.new(cat, label: label, color: color, part_link_id: id))
           elsif src_type == 'tool_lf'
             m.select_tool(MeasureLFTool.new(cat, label: label, color: color, part_link_id: id))
           elsif src_type == 'tool_vol'
@@ -289,7 +291,7 @@ module TakeoffTool
           part = parts[id_str.to_s]
           if part
             src_eid = (part['sourceEid'] || 0).to_i
-            if part['sourceType'] == 'tool_sf' || part['sourceType'] == 'tool_lf' || part['sourceType'] == 'tool_vol'
+            if %w[tool_sf tool_poly_sf tool_lf tool_vol].include?(part['sourceType'])
               # Tool part: delete the child measurement group
               if src_eid > 0
                 grp = TakeoffTool.find_entity(src_eid)

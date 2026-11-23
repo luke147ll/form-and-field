@@ -1296,7 +1296,7 @@ module TakeoffTool
     when 'ea', 'ea_bf', 'ea_sf' then 'EA'
     when 'lf'          then 'LF'
     when 'sf'          then 'SF'
-    when 'sf_cy'       then 'CY'
+    when 'sf_cy'       then 'SF'  # primary_quantity reports area for sf_cy
     when 'sf_sheets'   then 'SF'
     when 'cy'          then 'CY'
     when 'volume'      then 'CF'

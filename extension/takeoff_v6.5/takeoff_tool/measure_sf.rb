@@ -256,7 +256,7 @@ module TakeoffTool
 
       if ctrl && @measurement_group && @measurement_group.valid?
         # ── Ctrl held: pick faces inside the measurement group for removal ──
-        @hover_face = nil; @hover_cluster = nil; @hover_boundary = nil; @hover_sf = 0.0
+        @hover_face = nil; @hover_cluster = nil; @hover_boundary = nil; @hover_holes = []; @hover_sf = 0.0
         found = nil
         ph.count.times do |i|
           leaf = ph.leaf_at(i)
@@ -375,6 +375,19 @@ module TakeoffTool
           mat = get_sf_material(model)
           new_face.material = mat
           new_face.back_material = mat
+
+          # Cut openings (windows, doors) out of the measurement face so the
+          # saved area is the net area, not the gross outer boundary.
+          (@hover_holes || []).each do |hole|
+            hole_pts = project_and_offset(hole, centroid, normal, view)
+            next if hole_pts.length < 3
+            begin
+              hole_face = @measurement_group.entities.add_face(hole_pts)
+              hole_face.erase! if hole_face && hole_face.valid? && hole_face != new_face
+            rescue => he
+              puts "MeasureSF: could not cut opening: #{he.message}"
+            end
+          end
         end
 
         recompute_totals
@@ -490,12 +503,20 @@ module TakeoffTool
 
     # ─── Boundary Extraction ───
 
+    # Returns the outer boundary loop of a face cluster (world points) and
+    # stores any inner loops (openings) in @hover_holes so the saved
+    # measurement face is cut to the same net area the hover readout shows.
     def extract_outer_boundary(cluster, xform)
+      @hover_holes = []
       return [] if cluster.empty?
 
-      # Single face — just return its outer loop vertices
+      # Single face — outer loop, plus its inner loops as holes
       if cluster.length == 1
-        return cluster[0].outer_loop.vertices.map { |v| xform * v.position }
+        face = cluster[0]
+        @hover_holes = face.loops.reject { |l| l.outer? }.map { |l|
+          l.vertices.map { |v| xform * v.position }
+        }.select { |pts| pts.length >= 3 }
+        return face.outer_loop.vertices.map { |v| xform * v.position }
       end
 
       # Build set of cluster face IDs
@@ -515,10 +536,18 @@ module TakeoffTool
       end
 
       return [] if boundary_edges.empty?
-      order_boundary_edges(boundary_edges, xform)
+
+      # The boundary edges form one loop per perimeter/opening. The largest
+      # loop is the outer boundary; the rest are holes.
+      loops = order_boundary_loops(boundary_edges, xform).select { |pts| pts.length >= 3 }
+      return [] if loops.empty?
+      outer = loops.max_by { |pts| loop_area(pts) }
+      @hover_holes = loops.reject { |pts| pts.equal?(outer) }
+      outer
     end
 
-    def order_boundary_edges(edges, xform)
+    # Walk boundary edges into closed loops. Returns an array of point loops.
+    def order_boundary_loops(edges, xform)
       # Build vertex → edges adjacency
       vert_edges = {}
       edges.each do |e|
@@ -528,23 +557,40 @@ module TakeoffTool
         end
       end
 
-      loop_pts = []
+      loops = []
       used = {}
-      current_edge = edges.first
-      current_vert = current_edge.start
+      edges.each do |start_edge|
+        next if used[start_edge.entityID]
+        loop_pts = []
+        current_edge = start_edge
+        current_vert = current_edge.start
 
-      loop do
-        loop_pts << (xform * current_vert.position)
-        used[current_edge.entityID] = true
-        other_vert = current_edge.other_vertex(current_vert)
+        loop do
+          loop_pts << (xform * current_vert.position)
+          used[current_edge.entityID] = true
+          other_vert = current_edge.other_vertex(current_vert)
 
-        candidates = (vert_edges[other_vert.entityID] || []).reject { |e| used[e.entityID] }
-        break if candidates.empty?
-        current_edge = candidates.first
-        current_vert = other_vert
+          candidates = (vert_edges[other_vert.entityID] || []).reject { |e| used[e.entityID] }
+          break if candidates.empty?
+          current_edge = candidates.first
+          current_vert = other_vert
+        end
+        loops << loop_pts
       end
 
-      loop_pts
+      loops
+    end
+
+    # Area of a 3D point loop (Newell's method), in square model units.
+    def loop_area(pts)
+      nx = 0.0; ny = 0.0; nz = 0.0
+      pts.each_with_index do |a, i|
+        b = pts[(i + 1) % pts.length]
+        nx += (a.y - b.y) * (a.z + b.z)
+        ny += (a.z - b.z) * (a.x + b.x)
+        nz += (a.x - b.x) * (a.y + b.y)
+      end
+      Math.sqrt(nx * nx + ny * ny + nz * nz) / 2.0
     end
 
     # ─── Plane Projection ───

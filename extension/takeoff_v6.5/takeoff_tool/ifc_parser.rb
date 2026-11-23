@@ -131,7 +131,13 @@ module TakeoffTool
     # material_type, dimensions, and confidence for downstream use.
     # ═══════════════════════════════════════════════════════════════════
 
-    def self.parse_ifc(inst)
+    MemberBox = Struct.new(:width, :height, :depth) unless defined?(MemberBox)
+
+    # display:/tag: let the scanner pass the name and tag it already resolved
+    # (including ones inherited from a flattened parent wrapper).
+    def self.parse_ifc(inst, display: nil, tag: nil)
+      display_override = display
+      tag_override = tag
       # Extract attributes from entity
       name = ''
       if inst.respond_to?(:name) && inst.name && !inst.name.empty?
@@ -141,6 +147,8 @@ module TakeoffTool
       defn_name = defn ? defn.name.to_s.strip : ''
       display = name.empty? ? defn_name : name
       tag = (inst.respond_to?(:layer) && inst.layer) ? inst.layer.name : 'Untagged'
+      display = display_override.to_s.strip if display_override && !display_override.to_s.strip.empty?
+      tag = tag_override.to_s if tag_override && !tag_override.to_s.empty?
 
       # Material: instance material → face material fallback
       mat = nil
@@ -153,7 +161,9 @@ module TakeoffTool
         rescue; end
       end
 
-      bb = inst.respond_to?(:bounds) ? inst.bounds : nil
+      # Tight box (not inflated by rotation) for cross-section sizing
+      md = Scanner.member_dims(inst)
+      bb = md ? MemberBox.new(*md) : nil
 
       return nil if display.empty? && tag.empty?
 
